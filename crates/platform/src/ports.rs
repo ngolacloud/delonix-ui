@@ -37,6 +37,24 @@ pub struct AuditRecord {
     pub what: Descriptor,
 }
 
+/// How a record is closed.
+///
+/// The two decisions travel here rather than in [`AuditRecord`] because of where
+/// ADR-0021 put this behavior: the audit wraps authorization, so that a refusal
+/// is recorded at all, which means neither decision exists when the record is
+/// written. They are part of the completion, and the storage hashes them there.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Completion {
+    pub outcome: Outcome,
+    /// The authorization decision and the rule that produced it, as text:
+    /// `allow`, or `deny:<rule>`. `not reached` when an earlier step refused.
+    pub authz: String,
+    /// The admission decision, same shape (ADR-0014).
+    pub admission: String,
+    /// The error, for a refusal or a failure. Never for a success.
+    pub detail: Option<String>,
+}
+
 /// ADR-0013 D1/D2: append-only, hash-chained, written **before** the effect.
 ///
 /// The two methods are separate because the record outlives the thing it
@@ -50,6 +68,5 @@ pub struct AuditRecord {
 #[async_trait]
 pub trait AuditSink: Send + Sync {
     async fn begin(&self, record: &AuditRecord) -> PortResult<RecordId>;
-    async fn finish(&self, id: &RecordId, outcome: Outcome, detail: Option<&str>)
-        -> PortResult<()>;
+    async fn finish(&self, id: &RecordId, completion: &Completion) -> PortResult<()>;
 }

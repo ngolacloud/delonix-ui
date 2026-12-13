@@ -4,9 +4,17 @@
 //! there), so the chain is typed, monomorphised, and has no runtime registry to
 //! forget to register something in.
 
-use crate::{Admission, AuditRecord, AuditSink, Caller, Decision, Described, Outcome, ScopeCheck};
+use crate::{
+    Admission, AuditRecord, AuditSink, Caller, Completion, Decision, Described, Outcome, ScopeCheck,
+};
 use seiva_cqrs::{Command, CommandHandler};
 use seiva_ports::PortResult;
+
+/// The two decisions as the audit stores them. `not reached` is not the same as
+/// `deny`: a command refused for having no identity never asked the authorizer,
+/// and recording a denial it never made would be a lie in the log.
+const ALLOW: &str = "allow";
+const NOT_REACHED: &str = "not reached";
 
 /// What a refusal looks like coming out of the bus.
 #[derive(Debug, thiserror::Error)]
@@ -194,18 +202,51 @@ where
         // different questions of them: `Refused` is somebody who was not allowed,
         // `Failed` is something that broke. Collapsing them would make "who tried
         // to delete production" unanswerable.
-        let (outcome, detail) = match &result {
-            Ok(_) => (Outcome::Succeeded, None),
-            Err(e) if e.downcast_ref::<Refused>().is_some() => {
-                (Outcome::Refused, Some(e.to_string()))
-            }
-            Err(e) => (Outcome::Failed, Some(e.to_string())),
+        //
+        // The two decisions are read off the refusal rather than reported by the
+        // steps that took them: the chain is typed, so the variant IS the step,
+        // and a separate channel for "what Authorize decided" would be a second
+        // source of truth for the same fact.
+        let completion = match &result {
+            Ok(_) => Completion {
+                outcome: Outcome::Succeeded,
+                authz: ALLOW.into(),
+                admission: ALLOW.into(),
+                detail: None,
+            },
+            Err(e) => match e.downcast_ref::<Refused>() {
+                Some(Refused::NoIdentity) => Completion {
+                    outcome: Outcome::Refused,
+                    authz: NOT_REACHED.into(),
+                    admission: NOT_REACHED.into(),
+                    detail: Some(e.to_string()),
+                },
+                Some(Refused::Forbidden { rule, .. }) => Completion {
+                    outcome: Outcome::Refused,
+                    authz: format!("deny:{rule}"),
+                    admission: NOT_REACHED.into(),
+                    detail: Some(e.to_string()),
+                },
+                Some(Refused::NotAdmitted { rule, .. }) => Completion {
+                    outcome: Outcome::Refused,
+                    authz: ALLOW.into(),
+                    admission: format!("deny:{rule}"),
+                    detail: Some(e.to_string()),
+                },
+                // Not a refusal: both gates passed and the work itself broke.
+                None => Completion {
+                    outcome: Outcome::Failed,
+                    authz: ALLOW.into(),
+                    admission: ALLOW.into(),
+                    detail: Some(e.to_string()),
+                },
+            },
         };
         // A failure to patch the outcome must not turn a successful command into
         // a reported failure: the record stays `pending`, which is visible and
         // queryable, and the error is surfaced to the operator by the sink's own
         // lag metric rather than by lying to the caller.
-        let _ = self.sink.finish(&id, outcome, detail.as_deref()).await;
+        let _ = self.sink.finish(&id, &completion).await;
 
         result
     }
