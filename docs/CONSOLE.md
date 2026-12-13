@@ -70,12 +70,32 @@ page, the theme script, the bundle, five stylesheets and three fonts.
 policy has no nonce and will never have one, so there is no inline script anywhere in this
 product.
 
-## One thing dxjs cannot do yet
+## Why the shell is built here and not taken from dxjs
 
-`appShell` treats `search` and `topbar` as alternatives — `search` wins and
-`topbar` is never rendered — so a shell cannot have both a search field and a
-status element in the same bar. The console needs both (ADR-0003: the
-environment is never off screen, and ADR-0008's liveness beside it), so it builds
-the shell itself in `web/src/shell.ts`, reusing the kit's classes and its
-`@input`/`@click` bindings. If dxjs later lets the two coexist, that is the code
-to delete.
+The console builds its own shell in `web/src/shell.ts`, reusing the kit's classes
+and dxjs's `@input`/`@click` bindings, rather than calling `appShell` from
+`@dxjs/ui`. One of the two original reasons is gone and the other is not.
+
+**Closed.** `appShell` used to treat `search` and `topbar` as alternatives:
+`search` won and `topbar` was never rendered, so a bar could not hold both a
+search field and the liveness-and-environment block that ADR-0003 keeps on screen
+at all times. Fixed upstream in dxjs #20 and promoted to its `main` in #21; this
+console is pinned to a revision that has it.
+
+**Open, and structural.** Read from the source of `appShell`:
+
+- `nav` is a flat `NavItem[]` — `{label, active?, onSelect?}`, no group, no
+  children — so the six groups of ADR-0023 D1 would render as twenty-one
+  undifferentiated buttons.
+- the brand sits inside the sidebar (`.dx-side > .dx-brand`), while ADR-0022 D5
+  puts it in a 48 px header spanning the full width, with the navigation pane
+  beneath it.
+
+So this is not code waiting on a one-line upstream fix. **Grouped navigation in
+`appShell` is the change that would let `web/src/shell.ts` go**, and until then
+the duplication is deliberate and written down here.
+
+The console imports nothing from `@dxjs/ui` today — only `@dxjs/core`,
+`@dxjs/dom` and `@dxjs/component` — so a dxjs release that touches the kit cannot
+change what this console renders. That is worth knowing before reading a dxjs
+changelog as if it applied here.
