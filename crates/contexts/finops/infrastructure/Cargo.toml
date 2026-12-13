@@ -1,0 +1,11 @@
+[package]
+name = "delonix-ui-finops-infrastructure"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+delonix-ui-finops-application = { path = "../application" }
+delonix-ui-finops-domain = { path = "../domain" }

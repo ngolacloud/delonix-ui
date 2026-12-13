@@ -1,0 +1,24 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/contexts/*/facade",
+    "crates/contexts/*/domain",
+    "crates/contexts/*/application",
+    "crates/contexts/*/infrastructure",
+    "crates/contexts/*/interface",
+    "crates/surfaces/*",
+    "crates/adapters/*",
+    "crates/server",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+# Measured, not chosen: the highest `rust-version` this workspace needs, which is
+# today Seiva's own MSRV (seiva 0.2.6, measured 2026-12-13). Raising it turns on
+# lints that paint the CI red — see the Seiva MSRV record before moving it.
+rust-version = "1.88"
+license = "Apache-2.0"
+
+[profile.dev]
+debug = 1

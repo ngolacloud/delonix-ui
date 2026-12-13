@@ -1,0 +1,11 @@
+[package]
+name = "delonix-ui-fleet-application"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+delonix-ui-fleet-domain = { path = "../domain" }
+delonix-ui-fleet-facade = { path = "../facade" }

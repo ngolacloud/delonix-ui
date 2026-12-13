@@ -53,16 +53,23 @@ further:
 
 ```
 crates/
-  delonix-ui-server/      the binary
-  contexts/               iam · fleet · delivery · observe · finops · governance
-  interfaces/             api (browser) · agent-api (mTLS) · mcp
+  contexts/<ctx>/         a Seiva module in five layers (ADR-0020):
+                            facade · domain · application · infrastructure · interface
+                          iam · fleet · delivery · observe · finops · governance
+  surfaces/               api (browser) · agent-api (mTLS) · mcp
   adapters/               node-client · k8s-client · git · siem
+  server/                 the binary — the composition root
 web/                      the dxjs console
 deploy/
   delonix/                Pod/Volume/Secret/HTTPRoute manifests — the normal install
   charts/delonix-ui/      Helm chart — critical production
+scripts/layer_gate.py     the layer fitness function, with `--self-test`
 docs/adr/                 the decisions
 ```
+
+A context reaches another context only through its `facade` crate; `domain` depends
+on nothing at all. Both rules are a gate, not a convention — and the gate proves
+itself by planting every forbidden edge and requiring a refusal.
 
 ## Licence
 

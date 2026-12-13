@@ -1,0 +1,11 @@
+[package]
+name = "delonix-ui-iam-infrastructure"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+delonix-ui-iam-application = { path = "../application" }
+delonix-ui-iam-domain = { path = "../domain" }

@@ -30,7 +30,7 @@ Inherited from the engine, with one inversion and two additions (see
 | ADR | Title | Status |
 |---|---|---|
 | [0001](0001-delonix-ui-is-a-fleet-consumer-of-the-node-contract.md) | Delonix-UI is a fleet-level consumer of `delonix.node.v1` — never a fork, a patch or a second engine | **Accepted** (2026-12-13) |
-| [0002](0002-the-backend-is-one-seiva-application.md) | The backend is one Seiva application — six contexts, the command bus as the only writer | **Accepted** (2026-12-13) |
+| [0002](0002-the-backend-is-one-seiva-application.md) | The backend is one Seiva application — six contexts, the command bus as the only writer | **Accepted** (2026-12-13) — **D1 superseded by [0020](0020-the-module-layout-follows-seivas-five-layers.md)**; D2–D5 stand |
 | [0003](0003-an-environment-is-the-unit-of-reach.md) | An environment is the unit of reach — one agent, three transports, a measured capability set | **Accepted** (2026-12-13) |
 | [0004](0004-identity-comes-from-the-directory.md) | Identity comes from the directory — no password we can avoid, and every session is short | **Accepted** (2026-12-13) |
 | [0005](0005-authorization-is-one-check-with-the-database-underneath.md) | Authorization is one check in the application and row-level security underneath | **Accepted** (2026-12-13) |
@@ -48,6 +48,7 @@ Inherited from the engine, with one inversion and two additions (see
 | [0017](0017-day-two-is-the-product.md) | Day two is the product — lifecycle as a tracked operation, alerting on symptoms | **Accepted** (2026-12-13) |
 | [0018](0018-meeting-teams-where-they-are.md) | Meeting teams where they are — Compose imported, Helm releases first-class, Swarm and ACI refused by name | **Accepted** (2026-12-13) |
 | [0019](0019-triggers-destinations-and-no-paid-edition.md) | Triggers and destinations — inbound deploy webhooks, backup destinations, and no paid edition | **Accepted** (2026-12-13) |
+| [0020](0020-the-module-layout-follows-seivas-five-layers.md) | The module layout follows Seiva's five layers, and the top-level transports are called surfaces | **Accepted** (2026-12-13) — supersedes 0002 D1 |
 
 ## Dependencies on decisions in other repositories
 

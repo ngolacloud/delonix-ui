@@ -11,7 +11,7 @@ things that depend on another repository are placed where their dependency is al
 
 | # | slice | ADRs | gate |
 |---|---|---|---|
-| 0.1 | Cargo workspace, six context crates, three interfaces, four adapters; CI | 0002 D1 | a context crate cannot depend on another context's `-impl` — fitness function fails the build |
+| 0.1 | ✅ **done** — Cargo workspace, 38 crates (6 contexts × 5 layers, 3 surfaces, 4 adapters, the server), `scripts/layer_gate.py`, CI | 0002 D1 → **0020** | the gate runs clean over 38 crates **and** its `--self-test` plants 15 forbidden edges and requires a refusal for each |
 | 0.2 | PostgreSQL, migrations, RLS baseline, `SET LOCAL` tenant context | 0002 D3, 0005 D4 | a migration adding a tenant-scoped table without an RLS policy fails CI |
 | 0.3 | The command bus with all seven pipeline behaviors wired, including no-op admission | 0002 D2 | a handler that writes without a command fails the BOLA lint (seiva ADR-0029) |
 | 0.4 | Audit: table, hash chain, write-before-effect | 0013 D1, D2 | a command with no audit record fails the pipeline test |

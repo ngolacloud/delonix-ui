@@ -1,0 +1,11 @@
+[package]
+name = "delonix-ui-finops-interface"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+delonix-ui-finops-facade = { path = "../facade" }
+delonix-ui-finops-application = { path = "../application" }
