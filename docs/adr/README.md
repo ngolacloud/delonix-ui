@@ -63,3 +63,15 @@ Inherited from the engine, with one inversion and two additions (see
 | `Pod`/`Volume` translate to Kubernetes | delonix ADR-0123 | **accepted and built** |
 | node client-cert renewal authenticated by the current cert | delonix ADR-0108 | accepted — reused as-is by ADR-0003 D3 |
 | namespace ceilings in the single `policy.json`, tighten-only | delonix ADR-0119 D3 | decided 2026-12-05 |
+
+## Open questions for the owner, found while building
+
+A decision an ADR did not make, and that building a slice forced, is written here rather than
+settled quietly in code. Each one names where the code currently stands, so the answer is a
+change to one place and not an archaeology exercise.
+
+| # | the question | where it stands now | found in |
+|---|---|---|---|
+| Q1 | **Do roles nest?** ADR-0005 D5 lists what each role *can*, and never says whether an operator also has a developer's deploy or an owner an operator's powers. | They do **not** nest, with two exceptions written into the table: every role reads (a literal table leaves an owner unable to see their own fleet), and the operator manages workloads (because "everything in an environment … restarts" cannot mean anything else). Someone who needs two sets holds two roles. | slice 1.1 |
+| Q2 | **Where does an organisation-level grant live?** D1 says grants live on projects. D5 gives the organisation owner powers that are about no project at all: billing, the identity binding, the price book. The model has no organisation-level grant to hold them. | An organisation-scoped permission is satisfied by holding the role **anywhere in the organisation** — so a team made owner of one project can reach billing. It never crosses an organisation, but it is wider than D5 reads. The alternative is a grant table at the organisation level, which is a schema change and an ADR amendment. | slice 1.1 |
+| Q3 | **Does the console adopt `appShell`?** Two of the three reasons it builds its own shell closed upstream (dxjs #20 and #22). The third is the shape: `appShell` puts the brand in the sidebar, ADR-0022 D5 puts it in a 48 px header across the full width. | The console keeps `web/src/shell.ts`. Closing this means a layout variant of `appShell` in dxjs — a design decision about that kit, not a defect in it. | slice 0.6 |
