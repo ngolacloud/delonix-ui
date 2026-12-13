@@ -29,23 +29,27 @@ struct Asset {
     content_type: &'static str,
 }
 
+const fn asset(path: &'static str, content_type: &'static str) -> Asset {
+    Asset { path, content_type }
+}
+
 const ASSET_TABLE: &[Asset] = &[
-    Asset {
-        path: "index.html",
-        content_type: "text/html; charset=utf-8",
-    },
-    Asset {
-        path: "console.js",
-        content_type: "text/javascript; charset=utf-8",
-    },
-    Asset {
-        path: "console.css",
-        content_type: "text/css; charset=utf-8",
-    },
-    Asset {
-        path: "ui.css",
-        content_type: "text/css; charset=utf-8",
-    },
+    asset("index.html", "text/html; charset=utf-8"),
+    // Theme before paint, as a file: the policy allows no inline script.
+    asset("theme.js", "text/javascript; charset=utf-8"),
+    asset("console.js", "text/javascript; charset=utf-8"),
+    // In the order the page links them: the tokens define the variables, the kit
+    // maps onto them, the console's own rules come last (ADR-0022 D1).
+    asset("tokens.css", "text/css; charset=utf-8"),
+    asset("fonts.css", "text/css; charset=utf-8"),
+    asset("ui.css", "text/css; charset=utf-8"),
+    asset("kit.css", "text/css; charset=utf-8"),
+    asset("console.css", "text/css; charset=utf-8"),
+    // IBM Plex, self-hosted, Latin subset (ADR-0022 D3). `font/woff2` is already
+    // compressed: a proxy that gzips it again wastes work at both ends.
+    asset("fonts/ibm-plex-sans-latin.woff2", "font/woff2"),
+    asset("fonts/ibm-plex-mono-latin-400.woff2", "font/woff2"),
+    asset("fonts/ibm-plex-mono-latin-500.woff2", "font/woff2"),
 ];
 
 /// Whether a console was compiled into this binary at all.

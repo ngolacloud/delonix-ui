@@ -74,3 +74,6 @@ itself by planting every forbidden edge and requiring a refusal.
 ## Licence
 
 Apache-2.0, as the engine.
+
+The console ships two typefaces that are not ours: **IBM Plex Sans** and **IBM Plex Mono**,
+under the SIL Open Font License 1.1. The licence texts travel with the files, in `web/fonts/`.

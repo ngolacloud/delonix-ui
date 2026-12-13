@@ -99,7 +99,14 @@ def check(root: Path) -> tuple[list[str], int]:
         examined += 1
         complaints += scan(path.relative_to(root), path.read_text(), HTML_RULES)
 
-    for path in sorted(root.glob("web/src/**/*.ts")) + sorted(root.glob("web/src/**/*.js")):
+    # Our own script: everything under web/src, plus the loose files in web/ that
+    # the page loads directly (theme.js runs before paint, so it is ours too).
+    ours = (
+        sorted(root.glob("web/src/**/*.ts"))
+        + sorted(root.glob("web/src/**/*.js"))
+        + [p for p in sorted(root.glob("web/*.js")) if p.name != "build.mjs"]
+    )
+    for path in ours:
         examined += 1
         complaints += scan(path.relative_to(root), path.read_text(), TS_RULES)
 

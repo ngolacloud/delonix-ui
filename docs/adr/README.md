@@ -50,6 +50,8 @@ Inherited from the engine, with one inversion and two additions (see
 | [0019](0019-triggers-destinations-and-no-paid-edition.md) | Triggers and destinations — inbound deploy webhooks, backup destinations, and no paid edition | **Accepted** (2026-12-13) |
 | [0020](0020-the-module-layout-follows-seivas-five-layers.md) | The module layout follows Seiva's five layers, and the top-level transports are called surfaces | **Accepted** (2026-12-13) — supersedes 0002 D1 |
 | [0021](0021-where-each-behavior-sits-relative-to-the-transaction.md) | Where each behavior sits relative to the transaction — audit outside, effect inside, a command that describes itself | **Accepted** (2026-12-13) — refines 0002 D2 |
+| [0022](0022-the-look-is-delonix-360s-system-with-the-engines-colour.md) | The look is Delonix 360's design system, the colour is the engine's — tokens generated, contrast computed | **Accepted** (2026-12-13) — amends 0009 D1 and D5 |
+| [0023](0023-the-information-architecture-is-the-prototypes.md) | The information architecture is the prototype's — six groups and twenty-one screens, because the seventh group is documentation | **Accepted** (2026-12-13) — supersedes 0009 D3 |
 
 ## Dependencies on decisions in other repositories
 

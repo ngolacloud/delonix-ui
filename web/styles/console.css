@@ -1,0 +1,451 @@
+/* The console's own look, over the @dxjs/ui kit, on the design system's tokens.
+   Colour never appears here as a literal — scripts/design_gate.py refuses one
+   (ADR-0022 D1). Classes are prefixed `dui-` so they never collide with the
+   kit's `dx-`. */
+
+/* --- the page ---------------------------------------------------------- */
+
+*,
+*::before,
+*::after { box-sizing: border-box; }
+
+html,
+body {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  background: var(--surface-page);
+  color: var(--text-primary);
+  font-family: var(--font-sans);
+  font-size: 14px;
+  line-height: 20px;
+  -webkit-font-smoothing: antialiased;
+}
+
+a { color: var(--brand-text); }
+a:hover { color: var(--brand-700); }
+
+/* One focus ring, on everything, visible on every surface (ADR-0022 D6). */
+:where(a, button, input, select, textarea, [tabindex]):focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+  border-radius: var(--radius-sm);
+}
+
+code,
+kbd,
+samp { font-family: var(--font-mono); }
+
+/* --- the shell (ADR-0022 D5) -------------------------------------------- */
+
+.dui-shell {
+  display: grid;
+  grid-template-columns: var(--nav-pane-width) minmax(0, 1fr);
+  grid-template-rows: var(--header-height) minmax(0, 1fr);
+  grid-template-areas:
+    "header header"
+    "nav    main";
+  height: 100vh;
+}
+
+.dui-header {
+  grid-area: header;
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: 0 var(--space-4);
+  background: var(--surface-base);
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+/* The drawer button exists only where there is a drawer. */
+.dui-burger { display: none; }
+
+.dui-brand {
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+}
+.dui-brand::before {
+  content: "";
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-right: var(--space-2);
+  border-radius: var(--radius-full);
+  background: var(--brand-500);
+  vertical-align: baseline;
+}
+
+/* The spine's liveness. A console that quietly stops updating is worse than one
+   that is plainly down (ADR-0023 D2), so the state is always on screen — dot and
+   word, never the dot alone. */
+.dui-live {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 0 var(--space-2);
+  height: var(--control-sm);
+  font-size: 12px;
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+.dui-live::before {
+  content: "";
+  width: 8px;
+  height: 8px;
+  border-radius: var(--radius-full);
+  background: var(--text-disabled);
+}
+.dui-live[data-state="live"]::before { background: var(--live-dot); }
+.dui-live[data-state="live"] { color: var(--text-primary); }
+.dui-live[data-state="stale"]::before { background: var(--warning-600); }
+.dui-live[data-state="down"]::before { background: var(--danger-600); }
+
+/* The environment selector: it changes the subject of every screen (ADR-0003). */
+.dui-env {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  height: var(--control-sm);
+  padding: 0 var(--space-3);
+  background: var(--surface-sunken);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-sm);
+  color: var(--text-primary);
+  font-size: 13px;
+  font-family: var(--font-mono);
+  white-space: nowrap;
+}
+.dui-env-sep { color: var(--text-tertiary); }
+
+.dui-header-search { flex: 1 1 auto; min-width: 0; max-width: 420px; }
+.dui-header-search input {
+  width: 100%;
+  height: var(--control-md);
+  padding: 0 var(--space-3);
+  background: var(--surface-page);
+  color: var(--text-primary);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-sm);
+  font: inherit;
+}
+.dui-header-search input::placeholder { color: var(--text-tertiary); }
+
+.dui-header-actions {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.dui-avatar {
+  width: 28px;
+  height: 28px;
+  border-radius: var(--radius-full);
+  background: var(--brand-600);
+  color: var(--on-brand);
+  display: grid;
+  place-items: center;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+/* --- navigation (ADR-0023 D1: seven groups, not a flat list) ------------- */
+
+.dui-nav {
+  grid-area: nav;
+  overflow-y: auto;
+  padding: var(--space-3) 0 var(--space-6);
+  background: var(--surface-sunken);
+  border-right: 1px solid var(--border-subtle);
+}
+
+.dui-nav-group { margin-bottom: var(--space-2); }
+
+.dui-nav-group > summary {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-4);
+  color: var(--text-tertiary);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  cursor: pointer;
+  list-style: none;
+}
+.dui-nav-group > summary::-webkit-details-marker { display: none; }
+.dui-nav-group > summary::after {
+  content: "−";
+  margin-left: auto;
+  font-size: 12px;
+  color: var(--text-tertiary);
+}
+.dui-nav-group:not([open]) > summary::after { content: "+"; }
+
+.dui-nav-item {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  width: 100%;
+  min-height: var(--control-md);
+  padding: 0 var(--space-4) 0 var(--space-6);
+  background: none;
+  border: 0;
+  border-left: 3px solid transparent;
+  color: var(--text-secondary);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.dui-nav-item:hover { background: var(--surface-hover); color: var(--text-primary); }
+.dui-nav-item[aria-current="page"] {
+  background: var(--surface-selected);
+  border-left-color: var(--brand-600);
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
+/* --- main, command bar, page ------------------------------------------- */
+
+.dui-main {
+  grid-area: main;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  min-width: 0;
+  overflow: hidden;
+}
+
+/* At most one primary action per view (ADR-0022 D5). */
+.dui-commandbar {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--space-12);
+  padding: var(--space-2) var(--space-6);
+  background: var(--surface-base);
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.dui-btn {
+  height: var(--control-md);
+  padding: 0 var(--space-4);
+  background: var(--surface-base);
+  color: var(--text-primary);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-sm);
+  font: inherit;
+  cursor: pointer;
+}
+.dui-btn:hover { background: var(--surface-hover); }
+.dui-btn[disabled] { color: var(--text-disabled); cursor: not-allowed; }
+.dui-btn.is-primary {
+  background: var(--brand-600);
+  color: var(--on-brand);
+  border-color: var(--brand-600);
+  font-weight: 600;
+}
+.dui-btn.is-primary:hover { background: var(--brand-700); border-color: var(--brand-700); }
+
+.dui-page {
+  overflow-y: auto;
+  padding: var(--space-6);
+  display: grid;
+  gap: var(--space-5);
+  align-content: start;
+}
+
+.dui-page-head { display: grid; gap: var(--space-2); }
+.dui-page-head h1 {
+  margin: 0;
+  font-size: 20px;
+  line-height: 28px;
+  font-weight: 600;
+}
+.dui-lede { margin: 0; color: var(--text-secondary); max-width: 72ch; }
+
+/* The chip row under a title: "3 de 3 nós prontos · 1 nó a drenar · 1 alerta" */
+.dui-chips { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+
+/* --- badges: colour never alone (ADR-0022 D6) --------------------------- */
+
+.dui-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  height: var(--control-sm);
+  padding: 0 var(--space-3);
+  border-radius: var(--radius-sm);
+  background: var(--surface-sunken);
+  color: var(--text-secondary);
+  font-size: 12px;
+  white-space: nowrap;
+}
+.dui-badge::before {
+  content: "";
+  width: 8px;
+  height: 8px;
+  border-radius: var(--radius-full);
+  background: currentColor;
+  flex: none;
+}
+.dui-badge.is-ok { background: var(--success-100); color: var(--success-600); }
+.dui-badge.is-warn { background: var(--warning-100); color: var(--warning-600); }
+.dui-badge.is-bad { background: var(--danger-100); color: var(--danger-600); }
+.dui-badge.is-info { background: var(--info-100); color: var(--info-600); }
+.dui-badge.is-mut::before { background: var(--text-tertiary); }
+
+/* --- cards, stats, tables ----------------------------------------------- */
+
+.dui-card {
+  background: var(--surface-base);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-1);
+}
+.dui-card-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border-bottom: 1px solid var(--border-subtle);
+}
+.dui-card-head h2 { margin: 0; font-size: 16px; line-height: 24px; font-weight: 600; }
+.dui-card-body { padding: var(--space-4); }
+
+.dui-stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: var(--space-3);
+}
+.dui-stat {
+  background: var(--surface-base);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+  padding: var(--space-4);
+  display: grid;
+  gap: var(--space-1);
+}
+.dui-stat-label { color: var(--text-secondary); font-size: 12px; }
+/* Monospaced digits so a column of numbers does not dance as it updates. */
+.dui-stat-value {
+  font-family: var(--font-mono);
+  font-size: 24px;
+  line-height: 32px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  font-variant-numeric: tabular-nums;
+}
+.dui-stat-value.is-absent {
+  font-size: 14px;
+  font-weight: 400;
+  color: var(--text-tertiary);
+  letter-spacing: 0;
+}
+.dui-stat-sub { color: var(--text-tertiary); font-size: 12px; }
+
+.dui-table { width: 100%; border-collapse: separate; border-spacing: 0; }
+.dui-table th,
+.dui-table td {
+  padding: 0 var(--space-3);
+  height: var(--row-comfortable);
+  text-align: left;
+  border-bottom: 1px solid var(--border-subtle);
+  white-space: nowrap;
+}
+.dui-table th {
+  background: var(--surface-sunken);
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 600;
+  position: sticky;
+  top: 0;
+}
+.dui-table td.is-num { text-align: right; font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+.dui-table tbody tr:hover { background: var(--surface-hover); }
+.dui-table tbody tr[aria-selected="true"] { background: var(--surface-selected); }
+.dui-table-wrap { overflow: auto; max-height: 60vh; }
+
+/* --- provenance and empty states (ADR-0009 D4, ADR-0023 D5) -------------- */
+
+.dui-provenance {
+  margin: 0;
+  color: var(--text-tertiary);
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.dui-empty {
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-6);
+  text-align: left;
+  max-width: 68ch;
+}
+.dui-empty h3 { margin: 0; font-size: 16px; line-height: 24px; font-weight: 600; }
+.dui-empty p { margin: 0; color: var(--text-secondary); }
+.dui-empty .dui-btn { justify-self: start; margin-top: var(--space-2); }
+
+/* --- the live event stream ---------------------------------------------- */
+
+.dui-events { display: grid; gap: 0; }
+.dui-event {
+  display: grid;
+  grid-template-columns: 7.5ch 10ch minmax(0, 1fr);
+  gap: var(--space-3);
+  align-items: baseline;
+  padding: var(--space-2) var(--space-4);
+  border-bottom: 1px solid var(--border-subtle);
+  font-size: 13px;
+}
+.dui-event:last-child { border-bottom: 0; }
+.dui-event-time { font-family: var(--font-mono); color: var(--text-tertiary); }
+.dui-event-kind { color: var(--text-secondary); font-size: 12px; }
+
+/* --- density (ADR-0022 D4) ---------------------------------------------- */
+
+[data-density="compact"] .dui-table th,
+[data-density="compact"] .dui-table td { height: var(--row-compact); }
+[data-density="compact"] body,
+[data-density="compact"] .dui-table,
+[data-density="compact"] .dui-event { font-size: 13px; line-height: 18px; }
+[data-density="compact"] .dui-page { padding: var(--space-4); gap: var(--space-3); }
+[data-density="compact"] .dui-stat { padding: var(--space-3); }
+
+/* --- narrow screens ------------------------------------------------------ */
+
+@media (max-width: 900px) {
+  .dui-shell {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas:
+      "header"
+      "main";
+  }
+  .dui-nav {
+    position: fixed;
+    z-index: 2;
+    top: var(--header-height);
+    bottom: 0;
+    left: 0;
+    width: var(--nav-pane-width);
+    transform: translateX(-100%);
+    transition: transform 120ms ease-out;
+  }
+  .dui-shell.is-nav-open .dui-nav { transform: none; }
+  .dui-burger { display: inline-flex; align-items: center; }
+  .dui-header-search { max-width: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * { animation: none !important; transition: none !important; }
+}
+
+/* --- the diagram legend -------------------------------------------------- */
+
+.dui-legend { margin: 0; }
+.dui-legend .dui-event { grid-template-columns: 12ch minmax(0, 1fr); }
+.dui-legend-text { margin: 0; color: var(--text-secondary); }
