@@ -18,7 +18,7 @@ const REPO = "https://github.com/ngolacloud/dxjs";
 // Pinned, not a branch: a framework that moves under a build is a build nobody
 // can reproduce. Raise it deliberately, in its own commit, with the console's
 // tests as the evidence.
-const REV = "9cffc2613bfd037f4ef3731501c8caebbc69e583";
+const REV = "7aaa7e9f7e6302d982802cb576bb8ddb6096ef83";
 const DIR = join(ROOT, ".dxjs");
 const STAMP = join(DIR, ".rev");
 

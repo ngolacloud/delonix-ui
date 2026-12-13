@@ -1,13 +1,23 @@
 // The app shell of ADR-0022 D5: header 48 px, grouped navigation pane 248 px,
 // command bar, content.
 //
-// It is built here rather than taken from @dxjs/ui's `appShell`, for a measured
-// reason: that component treats `search` and `topbar` as alternatives — the
-// first wins and the second is never rendered — so a shell cannot carry both a
-// search field and the liveness-and-environment block in the same bar. This
-// console needs both, and the environment is never allowed off screen
-// (ADR-0003). Recorded in docs/CONSOLE.md as code to delete if dxjs lets the two
-// coexist.
+// It is built here rather than taken from @dxjs/ui's `appShell`, and the reason
+// changed on 2026-12-13. It used to be that `appShell` treated `search` and
+// `topbar` as alternatives, so the bar could not carry both the search field and
+// the liveness-and-environment block that ADR-0003 never allows off screen; that
+// is fixed upstream (dxjs #20, on its `main` since #21, and this console is
+// pinned to it). What remains is structural, and measured against the source:
+//
+//   - `appShell`'s `nav` is a flat `NavItem[]` — `{label, active?, onSelect?}`,
+//     with no group and no children — so the six groups of ADR-0023 D1 would
+//     come out as twenty-one undifferentiated buttons.
+//   - its brand sits inside the sidebar (`.dx-side > .dx-brand`), while
+//     ADR-0022 D5 puts it in a 48 px header spanning the full width, with the
+//     navigation pane beneath it.
+//
+// So this is no longer code waiting on a one-line upstream fix; it is a shell of
+// a shape dxjs does not offer. Grouped navigation in `appShell` is the change
+// that would let this file go. Recorded in docs/CONSOLE.md.
 //
 // Every listener is attached by dxjs (`@click`, `@input`): no inline handler, no
 // `eval`, nothing the policy of ADR-0009 D1 would refuse.
