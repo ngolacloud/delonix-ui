@@ -47,6 +47,7 @@ things that depend on another repository are placed where their dependency is al
 | 3.3 | Templates and catalog, published through dry-run admission | 0014 D4 | a template that admission would block cannot be published silently |
 | 3.4 | Secrets as references, write-only, never rendered | 0014 D5 | no API path returns a secret value — asserted over the whole route table |
 | 3.5 | SIEM export, durable and fenced, with lag metric | 0013 D5 | a SIEM down for 24 h loses no record and blocks no command |
+| 3.6 | Inbound deploy webhooks: scoped identity, one verb, HMAC, rate-limited | 0019 D1 | a webhook body carrying a manifest is refused; a burst is dropped and recorded, never queued |
 
 ## Phase 4 — delivery
 
@@ -56,6 +57,10 @@ things that depend on another repository are placed where their dependency is al
 | 4.2 | Declarative mode, export-on-switch, forms that draft pull requests | 0006 D1, D2 | write forms disabled for Git-owned objects, with the file and line shown |
 | 4.3 | Drift shown with the engine's own semantics, fleet-wide | 0006 D3 | labelled *declared vs recorded*, never *vs running* |
 | 4.4 | Helm/Kustomize rendering in a sandbox with no network and no credentials | 0006 D5 | the renderer cannot resolve a hostname — asserted |
+| 4.5 | Compose import: lower through the engine, show the diff, list what was dropped | 0018 D1 | no path regenerates a `compose.yaml` from Kinds — asserted |
+| 4.6 | Helm releases: list, install, upgrade, rollback, history; values in Git when declarative | 0018 D2 | admission runs on rendered output, never on the chart |
+| 4.7 | `container-host` adapter, quarantined, with a reduced capability set and a convert path | 0018 D3 | no context crate imports the Docker client — fitness function |
+| 4.8 | Portainer configuration importer, read-only, one-shot | 0018 D5 | it reports what it could not carry |
 
 ## Phase 5 — FinOps
 
@@ -89,6 +94,7 @@ things that depend on another repository are placed where their dependency is al
 | 7.4 | Cross-replica fan-out and tunnelled-agent forwarding | 0015 D4, 0003 D2 | an event from replica B reaches a browser on replica A |
 | 7.5 | Backup, restore-in-CI, key material backed up separately | 0015 D6 | last night's backup restores and passes a smoke test, every release |
 | 7.6 | Expand-then-contract migration gate | 0015 D5 | a drop in the same release as the code that stops using it fails CI |
+| 7.7 | Backup destinations (S3-compatible / path / courier), health-checked, per organisation | 0019 D2, D3 | a destination with no successful write in its period raises an alert; a schedule reads *unverified* until a restore test passes |
 
 ## Phase 8 — fleet and edge
 

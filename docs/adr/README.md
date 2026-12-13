@@ -46,6 +46,8 @@ Inherited from the engine, with one inversion and two additions (see
 | [0015](0015-one-image-two-targets.md) | One image, two targets — a delonix Pod for the normal case, Kubernetes for critical production | **Accepted** (2026-12-13) |
 | [0016](0016-edge-and-disconnected-are-the-same-product.md) | An air-gapped site is governed like a cloud cluster — signed intent bundles, time told honestly | **Accepted** (2026-12-13) |
 | [0017](0017-day-two-is-the-product.md) | Day two is the product — lifecycle as a tracked operation, alerting on symptoms | **Accepted** (2026-12-13) |
+| [0018](0018-meeting-teams-where-they-are.md) | Meeting teams where they are — Compose imported, Helm releases first-class, Swarm and ACI refused by name | **Accepted** (2026-12-13) |
+| [0019](0019-triggers-destinations-and-no-paid-edition.md) | Triggers and destinations — inbound deploy webhooks, backup destinations, and no paid edition | **Accepted** (2026-12-13) |
 
 ## Dependencies on decisions in other repositories
 
