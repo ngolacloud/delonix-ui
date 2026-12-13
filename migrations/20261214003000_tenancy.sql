@@ -28,6 +28,46 @@
 --     table lands in the slice that first needs it.
 
 -- ---------------------------------------------------------------------------
+-- First: the platform switch stops being a switch the application can flip
+-- ---------------------------------------------------------------------------
+-- Measured on 2026-12-14, against a real PostgreSQL, as `delonix_ui_app`:
+--
+--   BEGIN; SELECT set_config('delonix_ui.organisation', '<A>', true);
+--          SELECT count(*) FROM organisations;   -- 1
+--   BEGIN; SELECT set_config('delonix_ui.platform', 'on', true);
+--          SELECT count(*) FROM organisations;   -- 2, every organisation
+--
+-- The baseline made `delonix_ui_is_platform()` read a session setting and
+-- nothing else, and a session setting is something the application role sets
+-- for itself. ADR-0005 D4 promises a second layer that does NOT depend on the
+-- application being right; a switch the application can flip depends on it
+-- entirely, so one SQL injection — or one careless `set_config` in a query
+-- written a year from now — is a fleet-wide read.
+--
+-- The fix is to need two things at once: the setting, which says *this
+-- transaction is acting as the platform*, and membership of a role the
+-- application does not hold and cannot grant itself. The setting alone is now
+-- inert.
+--
+-- `bootstrap.sql` creates `delonix_ui_platform` and grants it to the owner. An
+-- existing database must have the bootstrap re-run before this migration, which
+-- is why the guard below says so by name rather than failing on a missing role.
+DO $$
+BEGIN
+    IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'delonix_ui_platform') THEN
+        RAISE EXCEPTION
+            'role delonix_ui_platform is missing — re-run deploy/sql/bootstrap.sql '
+            '(as a superuser) before this migration';
+    END IF;
+END
+$$;
+
+CREATE OR REPLACE FUNCTION delonix_ui_is_platform() RETURNS boolean
+    LANGUAGE sql STABLE AS
+$$ SELECT coalesce(current_setting('delonix_ui.platform', true), '') = 'on'
+      AND pg_has_role(current_user, 'delonix_ui_platform', 'USAGE') $$;
+
+-- ---------------------------------------------------------------------------
 -- scope: tenant — a person, as the directory knows them (ADR-0004 D1)
 -- ---------------------------------------------------------------------------
 -- The subject is the directory's, not ours: we never mint an identity. The

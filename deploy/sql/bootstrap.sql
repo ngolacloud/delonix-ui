@@ -38,6 +38,52 @@ BEGIN
 END
 $$;
 
+-- The platform capability, as a ROLE and not as a setting.
+--
+-- `delonix_ui.platform` (the baseline migration) is the escape hatch of
+-- ADR-0004 D5: a platform administrator acting inside somebody else's
+-- organisation. It was a bare session setting, and a session setting is
+-- something the application role can set for itself — measured on 2026-12-14:
+-- as `delonix_ui_app`, one `set_config('delonix_ui.platform','on',true)` turned
+-- a scoped transaction that saw ONE organisation into one that saw every
+-- organisation.
+--
+-- That defeats the point of the second layer. ADR-0005 D4 promises a layer that
+-- is not derived from the application's own correctness; a switch the
+-- application can flip is derived from it entirely, and any SQL injection or
+-- one careless `set_config` becomes a fleet-wide read.
+--
+-- So the switch now needs two things at once: the setting AND membership of
+-- this role, which the application role does not have and cannot grant itself.
+-- NOLOGIN: nobody connects as it, it is held.
+DO $$
+BEGIN
+    IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'delonix_ui_platform') THEN
+        CREATE ROLE delonix_ui_platform NOLOGIN
+            NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS;
+    END IF;
+END
+$$;
+
+-- Held by the owner, which is what runs the platform transactions a deployment
+-- needs (creating an organisation, suspending one). A human platform
+-- administrator gets a login role of their own and this granted to it, which is
+-- the just-in-time, time-boxed act ADR-0004 D5 describes — never the
+-- application's pooled connection.
+GRANT delonix_ui_platform TO delonix_ui_owner;
+
+-- And it is stated rather than assumed: if the application role ever ends up a
+-- member of this, the whole arrangement is back to a flippable switch.
+DO $$
+BEGIN
+    IF pg_has_role('delonix_ui_app', 'delonix_ui_platform', 'USAGE') THEN
+        RAISE EXCEPTION
+            'delonix_ui_app is a member of delonix_ui_platform — the tenant '
+            'isolation of ADR-0005 D4 would be a setting the application can set';
+    END IF;
+END
+$$;
+
 -- PostgreSQL 15 and later no longer let just anyone create in `public`.
 GRANT CREATE, USAGE ON SCHEMA public TO delonix_ui_owner;
 GRANT USAGE ON SCHEMA public TO delonix_ui_app;
@@ -47,4 +93,4 @@ GRANT USAGE ON SCHEMA public TO delonix_ui_app;
 ALTER DEFAULT PRIVILEGES FOR ROLE delonix_ui_owner IN SCHEMA public
     REVOKE ALL ON TABLES FROM delonix_ui_app;
 
-\echo 'bootstrap: delonix_ui_owner and delonix_ui_app are present'
+\echo 'bootstrap: delonix_ui_owner, delonix_ui_app and delonix_ui_platform are present'

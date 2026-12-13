@@ -362,3 +362,82 @@ async fn a_membership_cannot_cross_organisations() {
         .unwrap_or_default();
     assert_eq!(code, "23503", "expected foreign_key_violation, got {error}");
 }
+
+/// The platform escape hatch is a role, not a setting the application can set.
+///
+/// Measured on 2026-12-14 against the schema as slice 0.2 left it: as
+/// `delonix_ui_app`, a single `set_config('delonix_ui.platform','on',true)`
+/// turned a transaction that saw one organisation into one that saw every
+/// organisation. ADR-0005 D4 promises a layer that does not depend on the
+/// application being right, and a switch the application can flip depends on it
+/// entirely — one injection, or one careless `set_config` in a query written a
+/// year from now, and the second layer is gone.
+///
+/// `delonix_ui_is_platform()` now needs the setting **and** membership of
+/// `delonix_ui_platform`, which the application role does not have. This asserts
+/// all four corners, because asserting only the fixed one would pass equally
+/// well against a policy that denies everybody.
+#[tokio::test]
+#[ignore = "needs a database"]
+async fn the_application_role_cannot_turn_the_platform_switch_on() {
+    let (owner, _roles) = connect().await;
+    let a = seed(&owner, Role::Viewer, "active", "active").await;
+    let _b = seed(&owner, Role::Viewer, "active", "active").await;
+
+    let app = Db::connect(&env("DELONIX_UI_APP_URL"), 2)
+        .await
+        .expect("app pool");
+
+    // Counted over `organisations`, deliberately: it is the table the baseline
+    // created, so this test fails if the hardening is ever reverted there, not
+    // only if it is forgotten on a table slice 1.1 added.
+    async fn count(pool: &sqlx::PgPool, setup: &[&str]) -> i64 {
+        let mut tx = pool.begin().await.expect("begin");
+        for statement in setup {
+            // One at a time: a prepared statement carries one command, and
+            // joining them with a semicolon is how this test first failed.
+            sqlx::query(statement)
+                .execute(&mut *tx)
+                .await
+                .expect("the setting itself is never refused — that is the point");
+        }
+        let (n,): (i64,) = sqlx::query_as("SELECT count(*) FROM organisations")
+            .fetch_one(&mut *tx)
+            .await
+            .expect("count");
+        tx.rollback().await.expect("rollback");
+        n
+    }
+
+    let scoped = format!(
+        "SELECT set_config('delonix_ui.organisation', '{}', true)",
+        a.organisation
+    );
+    let platform = "SELECT set_config('delonix_ui.platform', 'on', true)";
+
+    // Scoped: its own organisation, and only that one.
+    assert_eq!(count(app.pool(), &[scoped.as_str()]).await, 1);
+
+    // The switch, on its own: it is now inert, so nothing is in scope at all.
+    // Before the fix this was every organisation in the database.
+    assert_eq!(
+        count(app.pool(), &[platform]).await,
+        0,
+        "the application role turned the platform switch on",
+    );
+
+    // Both at once: still only its own organisation. This is the corner that
+    // matters — a caller does not have to choose between the two settings.
+    assert_eq!(
+        count(app.pool(), &[scoped.as_str(), platform]).await,
+        1,
+        "the platform switch widened a scoped transaction",
+    );
+
+    // And the hatch still works for who it is for: the owner holds the role.
+    assert!(
+        count(owner.pool(), &[platform]).await >= 2,
+        "the platform transaction no longer reaches across organisations — \
+         the hatch of ADR-0004 D5 is closed, which is not the fix",
+    );
+}

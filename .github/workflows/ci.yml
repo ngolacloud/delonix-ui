@@ -179,6 +179,24 @@ jobs:
           echo "removing FORCE is caught"
           $OWNER -c "ALTER TABLE team_project_roles FORCE ROW LEVEL SECURITY"
 
+          # And the third: the platform escape hatch back to a bare session
+          # setting, which is how slice 0.2 left it and what the application
+          # role could flip for itself.
+          $OWNER -c "CREATE OR REPLACE FUNCTION delonix_ui_is_platform() RETURNS boolean
+                     LANGUAGE sql STABLE AS \$\$
+                       SELECT coalesce(current_setting('delonix_ui.platform', true), '') = 'on'
+                     \$\$"
+          if cargo test -p delonix-ui-iam-infrastructure -- --ignored >/dev/null 2>&1; then
+            echo "the platform switch became a bare setting again and the test stayed green"
+            exit 1
+          fi
+          echo "a flippable platform switch is caught"
+          $OWNER -c "CREATE OR REPLACE FUNCTION delonix_ui_is_platform() RETURNS boolean
+                     LANGUAGE sql STABLE AS \$\$
+                       SELECT coalesce(current_setting('delonix_ui.platform', true), '') = 'on'
+                          AND pg_has_role(current_user, 'delonix_ui_platform', 'USAGE')
+                     \$\$"
+
           cargo test -p delonix-ui-iam-infrastructure -- --ignored
 
       # The negatives. A guard never seen to fail is not a guard, and these two
