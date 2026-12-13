@@ -131,6 +131,45 @@ jobs:
           psql -h 127.0.0.1 -U postgres -q -d delonix_ui_rs -v ON_ERROR_STOP=1 -f deploy/sql/bootstrap.sql
           cargo test -p delonix-ui-postgres -- --ignored
 
+      # The audit log: the chain, the write-before-effect, and the two layers
+      # that make it append-only. It runs as the APPLICATION role as well as the
+      # owner, because half of what ADR-0013 D2 promises is privileges.
+      - name: audit log (Rust)
+        env:
+          DELONIX_UI_OWNER_URL: postgres://delonix_ui_owner:change-me-owner@127.0.0.1:5432/delonix_ui_rs
+          DELONIX_UI_APP_URL: postgres://delonix_ui_app:change-me-app@127.0.0.1:5432/delonix_ui_rs
+        run: cargo test -p delonix-ui-governance-infrastructure -- --ignored
+
+      # The negatives. A guard never seen to fail is not a guard, and these two
+      # overlap, so each is removed in turn and the test must notice WHICH layer
+      # went quiet — it reads the SQLSTATE, not `is_err()`.
+      - name: the audit guards are each load-bearing
+        env:
+          PGPASSWORD: change-me-owner
+          OWNER: psql -h 127.0.0.1 -U delonix_ui_owner -d delonix_ui_rs -q -v ON_ERROR_STOP=1
+          DELONIX_UI_OWNER_URL: postgres://delonix_ui_owner:change-me-owner@127.0.0.1:5432/delonix_ui_rs
+          DELONIX_UI_APP_URL: postgres://delonix_ui_app:change-me-app@127.0.0.1:5432/delonix_ui_rs
+        run: |
+          set -u
+          $OWNER -c "GRANT UPDATE ON audit_records TO delonix_ui_app"
+          if cargo test -p delonix-ui-governance-infrastructure -- --ignored >/dev/null 2>&1; then
+            echo "the column privilege was widened and the test stayed green"
+            exit 1
+          fi
+          echo "widening the column grant is caught"
+          $OWNER -c "REVOKE UPDATE ON audit_records FROM delonix_ui_app"
+          $OWNER -c "GRANT UPDATE (outcome, detail, finished_ms, record_hash, authz, admission) ON audit_records TO delonix_ui_app"
+
+          $OWNER -c "DROP TRIGGER audit_records_append_only ON audit_records"
+          if cargo test -p delonix-ui-governance-infrastructure -- --ignored >/dev/null 2>&1; then
+            echo "the append-only trigger was dropped and the test stayed green"
+            exit 1
+          fi
+          echo "dropping the trigger is caught"
+          $OWNER -c "CREATE TRIGGER audit_records_append_only BEFORE UPDATE ON audit_records FOR EACH ROW EXECUTE FUNCTION audit_records_append_only()"
+
+          cargo test -p delonix-ui-governance-infrastructure -- --ignored
+
   web:
     name: web
     runs-on: ubuntu-latest

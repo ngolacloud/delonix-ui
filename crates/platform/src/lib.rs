@@ -33,5 +33,5 @@ pub use caller::{Caller, CallerKind};
 pub use command::{Decision, Described, Descriptor, Effect};
 pub use pipeline::Bus;
 // Re-exported so a context crate implements them without naming Seiva directly.
-pub use ports::{Admission, AuditRecord, AuditSink, Outcome, RecordId, ScopeCheck};
+pub use ports::{Admission, AuditRecord, AuditSink, Completion, Outcome, RecordId, ScopeCheck};
 pub use seiva_cqrs::{Command, CommandHandler, Validated};

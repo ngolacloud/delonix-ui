@@ -325,8 +325,17 @@ version = "0.1.0"
 name = "delonix-ui-governance-infrastructure"
 version = "0.1.0"
 dependencies = [
- "delonix-ui-governance-application",
+ "async-trait",
  "delonix-ui-governance-domain",
+ "delonix-ui-platform",
+ "delonix-ui-postgres",
+ "seiva-ports",
+ "serde_json",
+ "sha2",
+ "sqlx",
+ "thiserror",
+ "tokio",
+ "uuid",
 ]
 
 [[package]]

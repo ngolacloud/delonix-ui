@@ -5,8 +5,8 @@
 
 use delonix_ui_platform::behaviors::Refused;
 use delonix_ui_platform::{
-    Admission, AuditRecord, AuditSink, Bus, Caller, CallerKind, Command, CommandHandler, Decision,
-    Described, Descriptor, Effect, Outcome, RecordId, ScopeCheck, Validated,
+    Admission, AuditRecord, AuditSink, Bus, Caller, CallerKind, Command, CommandHandler,
+    Completion, Decision, Described, Descriptor, Effect, Outcome, RecordId, ScopeCheck, Validated,
 };
 use seiva_ports::{PortResult, Scope, UnitOfWork};
 use std::future::Future;
@@ -18,7 +18,7 @@ use std::sync::{Arc, Mutex};
 // ---------------------------------------------------------------------------
 type Log = Arc<Mutex<Vec<String>>>;
 /// What the sink holds: the command's name, and its outcome once patched.
-type Written = Arc<Mutex<Vec<(String, Option<Outcome>)>>>;
+type Written = Arc<Mutex<Vec<(String, Option<Completion>)>>>;
 
 fn note(log: &Log, what: &str) {
     log.lock().unwrap().push(what.to_string());
@@ -116,10 +116,10 @@ impl AuditSink for Sink {
         w.push((record.what.name.to_string(), None));
         Ok(RecordId(format!("r{}", w.len() - 1)))
     }
-    async fn finish(&self, id: &RecordId, outcome: Outcome, _d: Option<&str>) -> PortResult<()> {
+    async fn finish(&self, id: &RecordId, completion: &Completion) -> PortResult<()> {
         note(&self.log, "audit:finish");
         let i: usize = id.0[1..].parse().unwrap();
-        self.written.lock().unwrap()[i].1 = Some(outcome);
+        self.written.lock().unwrap()[i].1 = Some(completion.clone());
         Ok(())
     }
 }
@@ -269,10 +269,20 @@ async fn a_refusal_is_recorded_and_the_handler_never_runs() {
         !s.contains(&"tx:open".to_string()),
         "a transaction was opened for a refusal"
     );
-    // The point of the ordering: the attempt is on the record.
-    assert_eq!(
-        f.sink.written.lock().unwrap().clone(),
-        vec![("container.restart".to_string(), Some(Outcome::Refused))]
+    // The point of the ordering: the attempt is on the record. And the record
+    // says WHICH gate refused — `deny:rbac.role` with admission `not reached`,
+    // because a command stopped by authorization never reached admission and a
+    // log that claimed otherwise would be inventing a decision.
+    let written = f.sink.written.lock().unwrap().clone();
+    assert_eq!(written.len(), 1);
+    assert_eq!(written[0].0, "container.restart");
+    let completion = written[0].1.clone().expect("the record was completed");
+    assert_eq!(completion.outcome, Outcome::Refused);
+    assert_eq!(completion.authz, "deny:rbac.role");
+    assert_eq!(completion.admission, "not reached");
+    assert!(
+        completion.detail.is_some(),
+        "a refusal with no reason is not an audit record"
     );
 }
 
@@ -291,10 +301,20 @@ async fn a_failed_handler_still_leaves_a_record_and_rolls_back() {
 
     assert!(steps(&f.log).contains(&"tx:rollback".to_string()));
     // Written before the effect, patched after: the rollback cannot erase it,
-    // because the sink is outside the transaction (ADR-0021 D2).
+    // because the sink is outside the transaction (ADR-0021 D2). Both gates
+    // allowed; what broke was the work, and the record keeps the difference.
+    let written = f.sink.written.lock().unwrap().clone();
     assert_eq!(
-        f.sink.written.lock().unwrap().clone(),
-        vec![("container.restart".to_string(), Some(Outcome::Failed))]
+        written,
+        vec![(
+            "container.restart".to_string(),
+            Some(Completion {
+                outcome: Outcome::Failed,
+                authz: "allow".into(),
+                admission: "allow".into(),
+                detail: Some("the node refused".into()),
+            })
+        )]
     );
 }
 

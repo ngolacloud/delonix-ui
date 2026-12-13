@@ -7,5 +7,17 @@ license.workspace = true
 publish = false
 
 [dependencies]
-delonix-ui-governance-application = { path = "../application" }
 delonix-ui-governance-domain = { path = "../domain" }
+delonix-ui-platform = { path = "../../../platform" }
+delonix-ui-postgres = { path = "../../../adapters/postgres" }
+async-trait = "0.1"
+seiva-ports = { git = "https://github.com/ngolacloud/seiva", rev = "ae2924183193e3dbe425a9756f9d119d1cde1b80" }
+serde_json = "1"
+sha2 = "0.10"
+sqlx = { version = "0.8", default-features = false, features = ["postgres", "runtime-tokio", "uuid"] }
+thiserror = "2"
+uuid = { version = "1", features = ["v4"] }
+
+[dev-dependencies]
+tokio = { version = "1", features = ["rt-multi-thread", "macros"] }
+sqlx = { version = "0.8", default-features = false, features = ["postgres", "runtime-tokio", "uuid", "macros"] }
