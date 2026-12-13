@@ -8,16 +8,18 @@
 // is fixed upstream (dxjs #20, on its `main` since #21, and this console is
 // pinned to it). What remains is structural, and measured against the source:
 //
-//   - `appShell`'s `nav` is a flat `NavItem[]` — `{label, active?, onSelect?}`,
-//     with no group and no children — so the six groups of ADR-0023 D1 would
-//     come out as twenty-one undifferentiated buttons.
+//   - `appShell`'s `nav` was a flat `NavItem[]`, so the six groups of ADR-0023
+//     D1 would have come out as twenty-one undifferentiated buttons. Also fixed
+//     upstream (dxjs #22, on its `main` since #23, and pinned here).
 //   - its brand sits inside the sidebar (`.dx-side > .dx-brand`), while
 //     ADR-0022 D5 puts it in a 48 px header spanning the full width, with the
-//     navigation pane beneath it.
+//     navigation pane beneath it. This one is still open, and it is not a gap
+//     in dxjs: it is a second shell shape, which is a design decision about the
+//     kit rather than a bug.
 //
-// So this is no longer code waiting on a one-line upstream fix; it is a shell of
-// a shape dxjs does not offer. Grouped navigation in `appShell` is the change
-// that would let this file go. Recorded in docs/CONSOLE.md.
+// Two of the three reasons are gone and this file is still here, because the
+// third is enough on its own. A layout variant of `appShell` with a full-width
+// header is what would let it go. Recorded in docs/CONSOLE.md.
 //
 // Every listener is attached by dxjs (`@click`, `@input`): no inline handler, no
 // `eval`, nothing the policy of ADR-0009 D1 would refuse.
