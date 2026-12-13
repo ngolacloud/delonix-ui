@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="pt-AO">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Delonix UI</title>
+    <!-- Every stylesheet is same-origin: style-src 'self' and no inline style
+         attribute anywhere. The CSP itself is a response header set by the
+         server (ADR-0009 D1), not a meta tag, so it cannot be relaxed by
+         editing a page. -->
+    <link rel="stylesheet" href="/ui.css" />
+    <link rel="stylesheet" href="/console.css" />
+  </head>
+  <body>
+    <div id="app"></div>
+    <script type="module" src="/console.js"></script>
+  </body>
+</html>
