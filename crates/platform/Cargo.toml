@@ -1,0 +1,20 @@
+[package]
+name = "delonix-ui-platform"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+# Pinned to a revision, not a branch: a framework that moves under a build is a
+# build nobody can reproduce. Seiva is not on crates.io, so git is the only form
+# available; the pin is what makes it as good as a version.
+seiva-cqrs = { git = "https://github.com/ngolacloud/seiva", rev = "ae2924183193e3dbe425a9756f9d119d1cde1b80" }
+seiva-ports = { git = "https://github.com/ngolacloud/seiva", rev = "ae2924183193e3dbe425a9756f9d119d1cde1b80" }
+async-trait = "0.1"
+thiserror = "2"
+
+[dev-dependencies]
+async-trait = "0.1"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync"] }

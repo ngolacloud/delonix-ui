@@ -54,6 +54,8 @@ def classify(rel: str) -> tuple[str, str | None, str | None]:
         return "surface", None, None
     if parts[:2] == ["crates", "adapters"]:
         return "adapter", None, None
+    if parts[:2] == ["crates", "platform"]:
+        return "platform", None, None
     if parts[:2] == ["crates", "server"]:
         return "server", None, None
     raise SystemExit(f"layer gate: crate outside the known tree: {rel}")
@@ -118,7 +120,13 @@ def check(crates: list[Crate]) -> list[str]:
                     refuse(c, dep, "ADR-0020 D1: `domain` depends on NOTHING.")
                     continue
                 if target is None:
-                    # an adapter or a surface
+                    # the platform crate, an adapter, or a surface
+                    if dep == "delonix-ui-platform":
+                        if c.layer == "domain":
+                            refuse(c, dep, "ADR-0020 D1: `domain` depends on NOTHING, and that "
+                                           "includes the bus — a domain that knows about "
+                                           "dispatch is not a domain.")
+                        continue
                     if dep.startswith("delonix-ui-surface-"):
                         refuse(c, dep, "a context may not depend on a surface (ADR-0020 D3).")
                     elif c.layer != "infrastructure":
@@ -148,6 +156,11 @@ def check(crates: list[Crate]) -> list[str]:
                 if t_layer not in {"interface", "facade"}:
                     refuse(c, dep, "a surface composes module `interface` crates "
                                    f"(and their facades), never `{t_layer}`.")
+
+            elif c.kind == "platform":
+                refuse(c, dep, "the platform crate is the frame: it holds the bus and its "
+                               "ports, and depends on no crate of this workspace. A context "
+                               "it names would be a context every context inherits.")
 
             elif c.kind == "adapter":
                 refuse(c, dep, "an adapter depends on no crate of this workspace: "
@@ -192,6 +205,8 @@ def self_test(crates: list[Crate]) -> int:
         ("crates/contexts/fleet/infrastructure", DOCKER_CLIENT, "the quarantined Docker adapter"),
         ("crates/surfaces/api", "delonix-ui-iam-domain", "a surface reaching a domain"),
         ("crates/adapters/git", "delonix-ui-iam-facade", "an adapter reaching into the workspace"),
+        ("crates/platform", "delonix-ui-iam-facade", "the platform crate reaching into a context"),
+        ("crates/contexts/iam/domain", "delonix-ui-platform", "a domain reaching the bus"),
         ("crates/server", "delonix-ui-iam-domain", "the composition root reaching a domain"),
         ("crates/contexts/iam/application", "delonix-ui-server", "anything reaching the composition root"),
         ("crates/contexts/iam/application", "delonix-ui-ghost-facade", "a dependency on a crate that does not exist"),
