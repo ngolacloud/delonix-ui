@@ -12,7 +12,7 @@ things that depend on another repository are placed where their dependency is al
 | # | slice | ADRs | gate |
 |---|---|---|---|
 | 0.1 | ✅ **done** — Cargo workspace, 38 crates (6 contexts × 5 layers, 3 surfaces, 4 adapters, the server), `scripts/layer_gate.py`, CI | 0002 D1 → **0020** | the gate runs clean over 38 crates **and** its `--self-test` plants 15 forbidden edges and requires a refusal for each |
-| 0.2 | PostgreSQL, migrations, RLS baseline, `SET LOCAL` tenant context | 0002 D3, 0005 D4 | a migration adding a tenant-scoped table without an RLS policy fails CI |
+| 0.2 | ✅ **done** — `migrations/`, `deploy/sql/bootstrap.sql` (roles, so migrations never need CREATEROLE), the `delonix-ui-postgres` adapter (`tenant_tx`/`platform_tx` via `set_config`), `scripts/rls_gate.py`, the live SQL proof and its Rust twin | 0002 D3, 0005 D4, 0015 D5 | the rls gate refuses a tenant table without ENABLE+FORCE+policy (self-test: 10 violations planted, 4 false positives guarded); the live proof runs T1–T8 as a **non-superuser owner** and as the app role, and **fails when `FORCE` is removed** |
 | 0.3 | The command bus with all seven pipeline behaviors wired, including no-op admission | 0002 D2 | a handler that writes without a command fails the BOLA lint (seiva ADR-0029) |
 | 0.4 | Audit: table, hash chain, write-before-effect | 0013 D1, D2 | a command with no audit record fails the pipeline test |
 | 0.5 | The dxjs console shell, served by the binary, under the production CSP | 0009 D1, D2 | the CSP e2e proof, `gate:no-eval` |

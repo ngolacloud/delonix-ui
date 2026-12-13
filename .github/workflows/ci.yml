@@ -20,6 +20,10 @@ jobs:
       # A gate that has never been seen to fail is a gate nobody should trust.
       - name: layer gate self-test
         run: python3 -I scripts/layer_gate.py --self-test
+      - name: rls gate (ADR-0005 D4)
+        run: python3 -I scripts/rls_gate.py
+      - name: rls gate self-test
+        run: python3 -I scripts/rls_gate.py --self-test
 
   check:
     name: check
@@ -51,3 +55,59 @@ jobs:
       - run: rustup toolchain install ${{ steps.msrv.outputs.version }} --profile minimal --no-self-update
       - uses: Swatinem/rust-cache@v2
       - run: cargo +${{ steps.msrv.outputs.version }} check --workspace
+
+  db:
+    name: db
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_PASSWORD: proof
+          POSTGRES_DB: delonix_ui_proof
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 2s --health-timeout 5s --health-retries 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: toolchain
+        run: rustup toolchain install stable --profile minimal --no-self-update
+      - uses: Swatinem/rust-cache@v2
+
+      # The SQL proof: bootstrap, migrate as a NON-SUPERUSER owner, then prove
+      # that a tenant transaction sees one row, that an unset context sees none,
+      # and that the context dies with its transaction.
+      - name: RLS proof (SQL)
+        env:
+          PSQL: psql -h 127.0.0.1 -p 5432
+          SUPERPASS: proof
+          DB: delonix_ui_proof
+        run: scripts/rls_proof.sh
+
+      # The negative: without FORCE the owner sees across tenants, so the proof
+      # must fail. A proof never seen to fail is not a proof.
+      - name: RLS proof fails without FORCE
+        env: { PGPASSWORD: change-me-owner }
+        run: |
+          psql -h 127.0.0.1 -U delonix_ui_owner -d delonix_ui_proof -q \
+               -c "ALTER TABLE organisations NO FORCE ROW LEVEL SECURITY"
+          if psql -h 127.0.0.1 -U delonix_ui_owner -d delonix_ui_proof \
+                  -v ON_ERROR_STOP=1 -q -f scripts/rls_proof.sql >/dev/null 2>&1; then
+            echo "the proof passed with FORCE removed — it is not proving anything"
+            exit 1
+          fi
+          echo "refused, as it must be"
+          psql -h 127.0.0.1 -U delonix_ui_owner -d delonix_ui_proof -q \
+               -c "ALTER TABLE organisations FORCE ROW LEVEL SECURITY"
+
+      # The same claim at the Rust boundary. `--ignored` is where these live, and
+      # a missing database there is a failure, never a skip.
+      - name: tenant scope (Rust)
+        env:
+          PGPASSWORD: proof
+          DELONIX_UI_OWNER_URL: postgres://delonix_ui_owner:change-me-owner@127.0.0.1:5432/delonix_ui_rs
+        run: |
+          psql -h 127.0.0.1 -U postgres -q -c "CREATE DATABASE delonix_ui_rs"
+          psql -h 127.0.0.1 -U postgres -q -d delonix_ui_rs -v ON_ERROR_STOP=1 -f deploy/sql/bootstrap.sql
+          cargo test -p delonix-ui-postgres -- --ignored
