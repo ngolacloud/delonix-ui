@@ -14,10 +14,11 @@ members = [
 [workspace.package]
 version = "0.1.0"
 edition = "2021"
-# Measured, not chosen: the highest `rust-version` this workspace needs, which is
-# today Seiva's own MSRV (seiva 0.2.6, measured 2026-12-13). Raising it turns on
-# lints that paint the CI red — see the Seiva MSRV record before moving it.
-rust-version = "1.88"
+# Measured, not chosen. 1.88 was the first guess (Seiva's own MSRV, 0.2.6) and the
+# `msrv` job refused it on 2026-12-13: `uuid@1.29.3 requires rustc 1.89.0`. The
+# floor is whatever the dependency tree actually needs, and the job is what says
+# so — raise it only when a job fails, never to be safe.
+rust-version = "1.89"
 license = "Apache-2.0"
 
 [profile.dev]

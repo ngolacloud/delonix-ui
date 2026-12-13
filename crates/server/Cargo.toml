@@ -14,3 +14,5 @@ path = "src/main.rs"
 delonix-ui-surface-api = { path = "../surfaces/api" }
 delonix-ui-surface-agent-api = { path = "../surfaces/agent-api" }
 delonix-ui-surface-mcp = { path = "../surfaces/mcp" }
+delonix-ui-postgres = { path = "../adapters/postgres" }
+tokio = { version = "1", features = ["rt-multi-thread", "macros"] }
