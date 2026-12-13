@@ -80,15 +80,58 @@ try {
   check(csp.includes("script-src 'self'"), "script-src 'self' is in force");
   check(!csp.includes("unsafe-inline"), "no 'unsafe-inline'");
   check(!csp.includes("unsafe-eval"), "no 'unsafe-eval'");
+  check(csp.includes("font-src 'self'"), "font-src 'self' is in force (ADR-0022 D3)");
 
   console.log("the console under that policy");
   await page.waitForFunction(() => window.__consoleReady === true, null, { timeout: 10_000 });
-  const groups = await page.locator("nav a, nav button").count();
-  check(groups >= 8, `the eight sidebar groups rendered (found ${groups})`);
+
+  // ADR-0023 D1: six groups, twenty-one screens — the prototype's seventh group is
+  // documentation and leaves the console (D4). The counts are the contract, and this
+  // check is what caught the ADR claiming seven while its own table listed six.
+  const groups = await page.locator("nav details.dui-nav-group").count();
+  const screens = await page.locator("nav button.dui-nav-item").count();
+  check(groups === 6, `six navigation groups (found ${groups})`);
+  check(screens === 21, `twenty-one screens (found ${screens})`);
   check(
     (await page.locator("#env").innerText()).length > 0,
-    "the environment pill says something rather than nothing",
+    "the environment block says something rather than nothing",
   );
+  check(
+    (await page.locator(".dui-live").innerText()).trim() === "sem ligação",
+    "the spine's liveness is stated, not hidden",
+  );
+
+  // ADR-0022 D3: the typeface is the design system's, loaded under the policy.
+  const face = await page.evaluate(() => document.fonts.check('14px "IBM Plex Sans"'));
+  check(face, "IBM Plex Sans loaded (font-src 'self' works)");
+
+  // ADR-0022 D1 and D2: the tokens reached the document, and the brand is the
+  // engine's flamboyant — not a colour someone typed into a stylesheet.
+  const tokens = await page.evaluate(() => {
+    const s = getComputedStyle(document.documentElement);
+    return {
+      theme: document.documentElement.getAttribute("data-theme"),
+      page: s.getPropertyValue("--surface-page").trim(),
+      brand: s.getPropertyValue("--brand-600").trim(),
+    };
+  });
+  check(tokens.theme === "dark", `dark is the default (got ${tokens.theme})`);
+  check(tokens.page === "#0d1117", `surface-page is the engine's (got ${tokens.page})`);
+  check(tokens.brand === "#f4733b", `brand-600 is the flamboyant (got ${tokens.brand})`);
+
+  // ADR-0009 D4: no panel shows a number it has not measured.
+  const zeros = await page.evaluate(() =>
+    [...document.querySelectorAll(".dui-stat-value")].filter((n) => /^[\d.,]+$/.test(n.textContent.trim())).length,
+  );
+  check(zeros === 0, `no fabricated figure on screen (found ${zeros})`);
+
+  // Light theme is a supported theme, not an afterthought (ADR-0022 D2).
+  await page.evaluate(() => document.documentElement.setAttribute("data-theme", "light"));
+  const light = await page.evaluate(() =>
+    getComputedStyle(document.documentElement).getPropertyValue("--surface-page").trim(),
+  );
+  check(light === "#f7f8fa", `the light theme switches the tokens (got ${light})`);
+  await page.evaluate(() => document.documentElement.setAttribute("data-theme", "dark"));
 
   console.log("the injection stays text");
   const search = page.locator('input[type="search"], input[name="search"], input').first();

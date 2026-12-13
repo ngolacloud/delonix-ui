@@ -1,0 +1,130 @@
+/* Delonix UI — generated from docs/design/design-system/tokens.json by
+   scripts/gen_tokens.py. DO NOT EDIT: scripts/design_gate.py regenerates this
+   file in memory and refuses any difference (ADR-0022 D1).
+
+   The palette is the engine's own, measured in delonix/docs/*.html; every value's
+   provenance is the `from` field of the source. The contrast of every pair that
+   matters is computed by the gate, in both themes — not claimed here. */
+
+:root, [data-theme="light"] {
+  --surface-page: #f7f8fa;
+  --surface-base: #ffffff;
+  --surface-raised: #ffffff;
+  --surface-sunken: #eef0f3;
+  --surface-hover: #f0f2f4;
+  --surface-selected: #fff0e6;
+  --border-subtle: #e6e8ec;
+  --border-default: #d1d6dc;
+  --border-strong: #6b7480;
+  --text-primary: #1a1a2e;
+  --text-secondary: #5a6472;
+  --text-tertiary: #656e7a;
+  --text-disabled: #9aa2ab;
+  --brand-700: #8f3208;
+  --brand-600: #b8420a;
+  --brand-500: #e8590c;
+  --brand-100: #fff0e6;
+  --brand-50: #fff7f2;
+  --on-brand: #ffffff;
+  --brand-text: #b8420a;
+  --success-600: #1b4332;
+  --success-100: #d8f3dc;
+  --warning-600: #5c4a00;
+  --warning-100: #fff3bf;
+  --danger-600: #c92a2a;
+  --danger-100: #ffe3e3;
+  --info-600: #1d5fb0;
+  --info-100: #e3edf9;
+  --focus-ring: #b8420a;
+  --live-dot: #187a45;
+  --code-bg: #0f172a;
+  --code-ink: #e2e8f0;
+  --syntax-key: #79c0ff;
+  --syntax-string: #7ee787;
+  --syntax-comment: #9da7b3;
+  --syntax-flag: #ffa657;
+  --syntax-cmd: #d2a8ff;
+  --shadow-1: 0 1px 2px rgba(16, 24, 32, 0.06), 0 0 0 1px rgba(16, 24, 32, 0.05);
+  --shadow-2: 0 4px 12px rgba(16, 24, 32, 0.10), 0 0 0 1px rgba(16, 24, 32, 0.05);
+  --shadow-3: 0 16px 40px rgba(16, 24, 32, 0.18);
+}
+[data-theme="dark"] {
+  --surface-page: #0d1117;
+  --surface-base: #161b22;
+  --surface-raised: #1c222b;
+  --surface-sunken: #10151c;
+  --surface-hover: #21262e;
+  --surface-selected: #2a1810;
+  --border-subtle: #252a33;
+  --border-default: #343a42;
+  --border-strong: #7b8590;
+  --text-primary: #e6e8ee;
+  --text-secondary: #9aa4b2;
+  --text-tertiary: #8b949e;
+  --text-disabled: #5d666f;
+  --brand-700: #ff9a5a;
+  --brand-600: #f4733b;
+  --brand-500: #e8590c;
+  --brand-100: #2a1810;
+  --brand-50: #1f1109;
+  --on-brand: #1a0d05;
+  --brand-text: #f4733b;
+  --success-600: #8fe3ac;
+  --success-100: #0f3d24;
+  --warning-600: #ffe066;
+  --warning-100: #453800;
+  --danger-600: #ff8787;
+  --danger-100: #4a1015;
+  --info-600: #79c0ff;
+  --info-100: #152a45;
+  --focus-ring: #f4733b;
+  --live-dot: #8fe3ac;
+  --code-bg: #0d1117;
+  --code-ink: #dbe2ea;
+  --syntax-key: #79c0ff;
+  --syntax-string: #7ee787;
+  --syntax-comment: #8b949e;
+  --syntax-flag: #ffa657;
+  --syntax-cmd: #d2a8ff;
+  --shadow-1: 0 0 0 1px rgba(255, 255, 255, 0.06);
+  --shadow-2: 0 4px 12px rgba(0, 0, 0, 0.45), 0 0 0 1px rgba(255, 255, 255, 0.07);
+  --shadow-3: 0 16px 40px rgba(0, 0, 0, 0.6);
+}
+:root {
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-12: 48px;
+  --radius-sm: 2px;
+  --radius-md: 3px;
+  --radius-lg: 4px;
+  --radius-full: 9999px;
+  --control-sm: 28px;
+  --control-md: 32px;
+  --control-lg: 40px;
+  --header-height: 48px;
+  --nav-pane-width: 248px;
+  --details-width: 320px;
+  --row-comfortable: 44px;
+  --row-compact: 32px;
+  --font-sans: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+/* The typographic scale. One class per role: a size that is not in this list is
+   not in the design system (ADR-0022 D4). */
+.display { font-family: var(--font-sans); font-size: 28px; line-height: 36px; font-weight: 600; letter-spacing: -0.01em; }
+.title-1 { font-family: var(--font-sans); font-size: 20px; line-height: 28px; font-weight: 600; }
+.title-2 { font-family: var(--font-sans); font-size: 16px; line-height: 24px; font-weight: 600; }
+.title-3 { font-family: var(--font-sans); font-size: 14px; line-height: 20px; font-weight: 600; }
+.body { font-family: var(--font-sans); font-size: 14px; line-height: 20px; font-weight: 400; }
+.body-strong { font-family: var(--font-sans); font-size: 14px; line-height: 20px; font-weight: 600; }
+.body-dense { font-family: var(--font-sans); font-size: 13px; line-height: 18px; font-weight: 400; }
+.caption { font-family: var(--font-sans); font-size: 12px; line-height: 16px; font-weight: 400; }
+.overline { font-family: var(--font-sans); font-size: 11px; line-height: 16px; font-weight: 600; letter-spacing: 0.06em; }
+.code { font-family: var(--font-mono); font-size: 13px; line-height: 20px; font-weight: 400; }
+.metric { font-family: var(--font-mono); font-size: 24px; line-height: 32px; font-weight: 600; letter-spacing: -0.01em; }

@@ -8,8 +8,18 @@
 
 use axum::http::header::{HeaderName, HeaderValue};
 
-/// ADR-0009 D1, verbatim. `'none'` by default and `'self'` only where the
-/// console genuinely needs it: no `unsafe-inline`, no `unsafe-eval`, no CDN.
+/// ADR-0009 D1 as amended by ADR-0022 D3. `'none'` by default, `'self'` only
+/// where the console genuinely needs it: no `unsafe-inline`, no `unsafe-eval`,
+/// no CDN.
+///
+/// `font-src 'self'` is the one directive added after the fact, and it was
+/// measured rather than assumed: under this policy without it, a same-origin
+/// `@font-face` is refused with *"font-src was not explicitly set, so
+/// default-src is used as a fallback"*. Fetching the file as an `ArrayBuffer`
+/// and building a `FontFace` from it does work under `connect-src` — and was
+/// rejected, because it makes the typeface depend on JavaScript having run and
+/// hides a same-origin asset behind a technique whose only purpose is to get
+/// past a directive we are entitled to write.
 ///
 /// `script-src 'self'` is what makes the terminal of ADR-0007 safe to render:
 /// even if a command echo were ever reflected unescaped, there is no origin
@@ -18,6 +28,7 @@ pub const CONTENT_SECURITY_POLICY: &str = "default-src 'none'; \
 script-src 'self'; \
 style-src 'self'; \
 img-src 'self' data:; \
+font-src 'self'; \
 connect-src 'self'; \
 frame-ancestors 'none'; \
 base-uri 'none'; \

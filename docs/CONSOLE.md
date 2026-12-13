@@ -8,10 +8,14 @@ dev server that behaves differently from production.
 
 ```sh
 npm --prefix web ci             # once: esbuild and playwright-core
-npm --prefix web run build      # fetch pinned dxjs, bundle → crates/surfaces/api/assets/
+npm --prefix web run build      # pinned dxjs + generated tokens + bundle → crates/surfaces/api/assets/
 cargo build -p delonix-ui-server
 ./target/debug/delonix-ui --serve
 ```
+
+`run build` regenerates `web/styles/tokens.css` from the design system's source before it
+bundles (ADR-0022 D1), so the console is never built against a stylesheet older than
+`tokens.json`.
 
 `include_dir!` reads `crates/surfaces/api/assets/` **at compile time**. Build the
 binary before the bundle and it serves the previous console while reporting
@@ -55,11 +59,23 @@ violation at all — and that detector has been seen to fire: an inline
 the following Content Security Policy directive 'script-src 'self''"* and a red
 run.
 
+## The files the server serves
+
+The asset set is a **closed table** in `crates/surfaces/api/src/console.rs`: eleven paths, each
+with the content type it is served as. A file copied into `assets/` and not declared there is
+not served — deliberately, so the mistake surfaces in a test and not in someone's browser. The
+page, the theme script, the bundle, five stylesheets and three fonts.
+
+`web/theme.js` sets `data-theme` and `data-density` before the first paint, as a **file**: the
+policy has no nonce and will never have one, so there is no inline script anywhere in this
+product.
+
 ## One thing dxjs cannot do yet
 
 `appShell` treats `search` and `topbar` as alternatives — `search` wins and
 `topbar` is never rendered — so a shell cannot have both a search field and a
-status element in the same bar. The console needs both (ADR-0009 D3: the
-environment is always visible), so it builds the bar itself with `@dxjs/dom`,
-reusing the kit's classes and its `@input` binding. If dxjs later lets the two
-coexist, this is the code to delete.
+status element in the same bar. The console needs both (ADR-0003: the
+environment is never off screen, and ADR-0008's liveness beside it), so it builds
+the shell itself in `web/src/shell.ts`, reusing the kit's classes and its
+`@input`/`@click` bindings. If dxjs later lets the two coexist, that is the code
+to delete.

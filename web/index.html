@@ -1,15 +1,22 @@
 <!doctype html>
 <html lang="pt-AO">
   <head>
-    <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Delonix UI</title>
-    <!-- Every stylesheet is same-origin: style-src 'self' and no inline style
-         attribute anywhere. The CSP itself is a response header set by the
-         server (ADR-0009 D1), not a meta tag, so it cannot be relaxed by
-         editing a page. -->
-    <link rel="stylesheet" href="/ui.css" />
-    <link rel="stylesheet" href="/console.css" />
+    <!-- Theme before paint. A classic script, not inline: the policy of ADR-0009
+         D1 allows `script-src 'self'` and no nonce, so every line of script in
+         this product arrives as a file from this origin. -->
+    <script src="/theme.js"></script>
+    <!-- Order matters: tokens define the variables, fonts and the kit map onto
+         them, the console's own rules come last. The CSP itself is a response
+         header set by the server, never a meta tag, so it cannot be relaxed by
+         editing this page. -->
+    <link rel="stylesheet" href="/tokens.css">
+    <link rel="stylesheet" href="/fonts.css">
+    <link rel="stylesheet" href="/ui.css">
+    <link rel="stylesheet" href="/kit.css">
+    <link rel="stylesheet" href="/console.css">
   </head>
   <body>
     <div id="app"></div>

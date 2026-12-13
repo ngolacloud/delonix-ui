@@ -1,0 +1,29 @@
+/* IBM Plex Sans and Mono, self-hosted, Latin subset (SIL OFL 1.1 — the licences
+   travel in web/fonts/). Declarative @font-face, which is why ADR-0022 D3 adds
+   `font-src 'self'` to the policy: measured on 2026-12-13, a url() source is
+   blocked by `default-src 'none'` because font-src was not set. Nothing
+   third-party is permitted by that directive; these files come from this binary.
+
+   `font-display: swap` so a slow font never hides a running console. */
+
+@font-face {
+  font-family: "IBM Plex Sans";
+  src: url("/fonts/ibm-plex-sans-latin.woff2") format("woff2");
+  font-weight: 100 700;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "IBM Plex Mono";
+  src: url("/fonts/ibm-plex-mono-latin-400.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "IBM Plex Mono";
+  src: url("/fonts/ibm-plex-mono-latin-500.woff2") format("woff2");
+  font-weight: 500;
+  font-style: normal;
+  font-display: swap;
+}

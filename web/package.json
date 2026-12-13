@@ -6,9 +6,11 @@
   "description": "The dxjs console of delonix-ui. Built to crates/surfaces/api/assets, which the binary embeds.",
   "scripts": {
     "fetch": "node ../scripts/fetch-dxjs.mjs",
-    "build": "node ../scripts/fetch-dxjs.mjs && node build.mjs",
+    "build": "node ../scripts/fetch-dxjs.mjs && python3 -I ../scripts/gen_tokens.py && node build.mjs",
     "gate:csp": "python3 -I ../scripts/csp_gate.py",
-    "e2e": "node e2e/console.mjs"
+    "e2e": "node e2e/console.mjs",
+    "tokens": "python3 -I ../scripts/gen_tokens.py",
+    "gate:design": "python3 -I ../scripts/design_gate.py"
   },
   "devDependencies": {
     "esbuild": "0.25.12",

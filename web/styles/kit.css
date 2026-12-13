@@ -1,0 +1,75 @@
+/* The @dxjs/ui kit, wearing the design system.
+   The kit styles itself through --dx-* variables; this file is the only place
+   that maps them onto the tokens, so a component from the kit and a component of
+   ours cannot disagree about a colour. One block for both themes: the tokens
+   change with data-theme and these follow, and `:root[data-theme]` outweighs the
+   kit's own `:root[data-theme="dark"]` block. ADR-0022 D1. */
+
+:root,
+:root[data-theme] {
+  --dx-font: var(--font-sans);
+  --dx-mono: var(--font-mono);
+
+  --dx-bg: var(--surface-page);
+  --dx-panel: var(--surface-base);
+  --dx-panel-2: var(--surface-sunken);
+  --dx-ink: var(--text-primary);
+  --dx-ink-2: var(--text-secondary);
+  --dx-mut: var(--text-tertiary);
+  --dx-line: var(--border-subtle);
+  --dx-line2: var(--border-default);
+
+  --dx-accent: var(--brand-600);
+  --dx-accent-hover: var(--brand-700);
+  --dx-accent-ink: var(--on-brand);
+  --dx-accent-weak: var(--brand-100);
+  --dx-primary: var(--brand-600);
+  --dx-primary-hover: var(--brand-700);
+  --dx-primary-ink: var(--on-brand);
+  --dx-ring: var(--focus-ring);
+
+  /* The sidebar is not a dark slab inside a dark page: it is the page, one step
+     sunken, with the brand only on the active item (ADR-0022 D5). */
+  --dx-side: var(--surface-sunken);
+  --dx-side-ink: var(--text-primary);
+  --dx-side-ink-dim: var(--text-secondary);
+  --dx-side-hover: var(--surface-hover);
+  --dx-side-active: var(--surface-selected);
+  --dx-nav-bg: var(--surface-sunken);
+  --dx-nav-ink: var(--text-primary);
+  --dx-nav-ink-dim: var(--text-secondary);
+  --dx-nav-ink-strong: var(--text-primary);
+  --dx-nav-hover: var(--surface-hover);
+  --dx-nav-active: var(--surface-selected);
+  --dx-nav-line: var(--border-subtle);
+
+  --dx-pos: var(--success-600);
+  --dx-pos-weak: var(--success-100);
+  --dx-neg: var(--danger-600);
+  --dx-neg-weak: var(--danger-100);
+  --dx-warn: var(--warning-600);
+  --dx-warn-weak: var(--warning-100);
+  --dx-info: var(--info-600);
+  --dx-info-weak: var(--info-100);
+
+  --dx-radius-sm: var(--radius-sm);
+  --dx-radius: var(--radius-sm);
+  --dx-radius-lg: var(--radius-lg);
+  --dx-radius-full: var(--radius-full);
+  --dx-shadow-sm: var(--shadow-1);
+  --dx-shadow: var(--shadow-1);
+  --dx-shadow-md: var(--shadow-2);
+  --dx-shadow-lg: var(--shadow-3);
+
+  --dx-ctl-h: var(--control-md);
+  --dx-ctl-h-sm: var(--control-sm);
+  --dx-ctl-h-md: var(--control-md);
+
+  --dx-space-1: var(--space-1);
+  --dx-space-2: var(--space-2);
+  --dx-space-3: var(--space-3);
+  --dx-space-4: var(--space-4);
+  --dx-space-5: var(--space-5);
+  --dx-space-6: var(--space-6);
+  --dx-space-8: var(--space-8);
+}
