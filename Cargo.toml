@@ -8,6 +8,7 @@ members = [
     "crates/contexts/*/interface",
     "crates/surfaces/*",
     "crates/adapters/*",
+    "crates/platform",
     "crates/server",
 ]
 
