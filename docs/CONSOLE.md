@@ -1,0 +1,65 @@
+# Building the console
+
+The console is dxjs, compiled into one bundle, embedded in the server binary and
+served by it under the policy of ADR-0009 D1. There is no second origin and no
+dev server that behaves differently from production.
+
+## The order matters
+
+```sh
+npm --prefix web ci             # once: esbuild and playwright-core
+npm --prefix web run build      # fetch pinned dxjs, bundle → crates/surfaces/api/assets/
+cargo build -p delonix-ui-server
+./target/debug/delonix-ui --serve
+```
+
+`include_dir!` reads `crates/surfaces/api/assets/` **at compile time**. Build the
+binary before the bundle and it serves the previous console while reporting
+success — which is exactly how an hour went missing on 2026-12-13, chasing a
+`TypeError` that had already been fixed in the source. `build.rs` declares
+`rerun-if-changed=assets`, so the sequence above is enough; the reverse order is
+not, and no amount of cargo caching will tell you.
+
+A clean checkout compiles without node ever having run: the asset directory is
+committed with a `.gitkeep` and its contents are ignored. A binary built that way
+answers `/healthz` and returns **503 with a sentence naming the cause** on every
+asset route, rather than a blank page.
+
+## Why dxjs is pinned by revision, not by version
+
+dxjs is not published to npm, and npm cannot install one package out of a git
+monorepo. `scripts/fetch-dxjs.mjs` shallow-fetches one pinned revision into
+`.dxjs/` (gitignored) and verifies `HEAD` against it; `web/build.mjs` aliases
+every `@dxjs/<name>` to `.dxjs/packages/<name>/src/index.ts`, so esbuild compiles
+dxjs's own TypeScript and none of its dev dependencies are ever installed. This
+is the same posture as the Seiva `rev` pin in `crates/platform/Cargo.toml`: one
+revision, named in the repository, moved on purpose.
+
+## What proves it
+
+| claim | proof |
+|---|---|
+| no inline script/style, no `on*=`, no `eval`, no raw-HTML sink, no remote origin | `scripts/csp_gate.py` (and `--self-test`: 17 planted, 7 false positives guarded) |
+| the embedded page is the page in `web/` | the same gate, once a bundle exists |
+| the eight headers, exactly, on every route | `cargo test -p delonix-ui-surface-api` |
+| the console runs under that policy, and typed markup stays text | `node web/e2e/console.mjs` in a real Chromium |
+
+The gate reads our HTML and TypeScript strictly and the **bundle** only for what
+a browser enforces (`eval`, `new Function`, `javascript:`, remote origins). The
+bundle carries dxjs, whose template compiler assigns a *static literal* to
+`innerHTML` and whose binder refuses `innerHTML`/`outerHTML`/`srcdoc` as `.prop`
+targets; grepping minified output for that word accuses the defence along with
+the attack. What covers the bundle at runtime is the e2e, which fails on any
+violation at all — and that detector has been seen to fire: an inline
+`<script>` planted in `index.html` produced *"Executing inline script violates
+the following Content Security Policy directive 'script-src 'self''"* and a red
+run.
+
+## One thing dxjs cannot do yet
+
+`appShell` treats `search` and `topbar` as alternatives — `search` wins and
+`topbar` is never rendered — so a shell cannot have both a search field and a
+status element in the same bar. The console needs both (ADR-0009 D3: the
+environment is always visible), so it builds the bar itself with `@dxjs/dom`,
+reusing the kit's classes and its `@input` binding. If dxjs later lets the two
+coexist, this is the code to delete.

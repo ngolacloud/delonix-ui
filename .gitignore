@@ -3,3 +3,6 @@ node_modules/
 dist/
 .env
 *.log
+.dxjs/
+crates/surfaces/api/assets/*
+!crates/surfaces/api/assets/.gitkeep

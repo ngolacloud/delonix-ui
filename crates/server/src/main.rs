@@ -9,11 +9,13 @@ const USAGE: &str = "\
 delonix-ui — the operator control plane
 
   delonix-ui --migrate     apply pending migrations and exit
-  delonix-ui               serve (not yet: see docs/BUILD-ORDER.md)
+  delonix-ui --serve       serve the console surface
+  delonix-ui               the same as --serve
 
 Environment:
   DELONIX_UI_OWNER_URL     connection string for the OWNER role (migrations only)
   DELONIX_UI_DATABASE_URL  connection string for the APPLICATION role (serving)
+  DELONIX_UI_LISTEN        address to bind, default 127.0.0.1:8750
 
 The two are deliberately different identities: the role that serves must not be
 able to change the schema, and the role that migrates must not serve. Neither is
@@ -25,6 +27,7 @@ async fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
     match args.first().map(String::as_str) {
         Some("--migrate") => migrate().await,
+        Some("--serve") | None => serve().await,
         Some("--help" | "-h") => {
             print!("{USAGE}");
             ExitCode::SUCCESS
@@ -32,16 +35,6 @@ async fn main() -> ExitCode {
         Some(other) => {
             eprintln!("delonix-ui: unknown argument `{other}`\n\n{USAGE}");
             ExitCode::from(64) // EX_USAGE
-        }
-        None => {
-            // Slice 0.2 wires the database and nothing else. Saying so beats a
-            // binary that starts, listens to nothing, and looks healthy.
-            eprintln!(
-                "delonix-ui {} — no surface is served yet (slice 0.2). \
-                 Try --migrate, or see docs/BUILD-ORDER.md.",
-                env!("CARGO_PKG_VERSION")
-            );
-            ExitCode::from(78) // EX_CONFIG
         }
     }
 }
@@ -60,6 +53,39 @@ async fn migrate() -> ExitCode {
         // not only to a log nobody is reading at 03:00.
         Err(e) => {
             eprintln!("delonix-ui: migrations failed: {e}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+/// Bind and serve the console surface.
+///
+/// The default bind address is loopback, not `0.0.0.0`: a process that listens
+/// on every interface the moment it starts is a decision, and it should be the
+/// operator's. The container image and the Pod manifest pass
+/// `DELONIX_UI_LISTEN=0.0.0.0:8750` explicitly (ADR-0015 D1, D2).
+async fn serve() -> ExitCode {
+    let listen = std::env::var("DELONIX_UI_LISTEN").unwrap_or_else(|_| "127.0.0.1:8750".into());
+    let listener = match tokio::net::TcpListener::bind(&listen).await {
+        Ok(listener) => listener,
+        Err(e) => {
+            eprintln!("delonix-ui: cannot bind {listen}: {e}");
+            return ExitCode::from(74); // EX_IOERR
+        }
+    };
+    if !delonix_ui_surface_api::console::is_present() {
+        // Serve anyway — `/healthz` still answers and the asset routes return a
+        // 503 that names the cause — but say it once, loudly, at startup.
+        eprintln!("delonix-ui: warning: this binary carries no console bundle");
+    }
+    eprintln!(
+        "delonix-ui {}: serving on {listen}",
+        env!("CARGO_PKG_VERSION")
+    );
+    match axum::serve(listener, delonix_ui_surface_api::router()).await {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(e) => {
+            eprintln!("delonix-ui: server stopped: {e}");
             ExitCode::FAILURE
         }
     }
