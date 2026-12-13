@@ -5,7 +5,7 @@
 - **Deciders:** Walter Angolar
 - **Relates to:** ADR-0011 (the price book), ADR-0012 (the AI), ADR-0003 (the agent),
   delonix ADR-0129 (native FinOps is the idle-side twin of the regulator — **in draft, not yet
-  accepted**, `~/workspaces/ngolacloud/.handoffs/delonix/mcp-finops-20261213/`), delonix
+  accepted**, draft not yet published to that repository), delonix
   ADR-0124 (telemetry), delonix ADR-0040 P3 (the engine's Prometheus metrics).
 
 ## Context
@@ -14,7 +14,8 @@ FinOps that cannot be audited is a dashboard. The number an operator is asked to
 workload cost 41 000 Kz last month* — has to be reducible, click by click, to a measurement
 with a timestamp, or nobody will act on it the second time.
 
-The engine side of this is already designed, in delonix ADR-0129 (draft of 2026-12-13): the
+The engine side of this is already designed, in delonix ADR-0129 (unpublished draft of
+2026-12-13): the
 engine publishes **quantities and never a price** (D1) — core-seconds, byte-seconds, GiB-hours,
 bytes in and out — into a bounded append-only ledger under the state root, written by a
 one-shot sampler with no daemon (D2), with right-sizing findings as deterministic code in a
