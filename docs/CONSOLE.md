@@ -82,18 +82,23 @@ search field and the liveness-and-environment block that ADR-0003 keeps on scree
 at all times. Fixed upstream in dxjs #20 and promoted to its `main` in #21; this
 console is pinned to a revision that has it.
 
-**Open, and structural.** Read from the source of `appShell`:
+**Also closed.** `appShell`'s `nav` was a flat `NavItem[]`, so the six groups of
+ADR-0023 D1 would have rendered as twenty-one undifferentiated buttons. It now
+takes a group — `{label, items, collapsible?, open?}`, one level deep, a
+`<details>` when collapsible — in dxjs #22, promoted to its `main` in #23, and
+pinned here.
 
-- `nav` is a flat `NavItem[]` — `{label, active?, onSelect?}`, no group, no
-  children — so the six groups of ADR-0023 D1 would render as twenty-one
-  undifferentiated buttons.
-- the brand sits inside the sidebar (`.dx-side > .dx-brand`), while ADR-0022 D5
-  puts it in a 48 px header spanning the full width, with the navigation pane
-  beneath it.
+**Open, and the only one left.** The brand sits inside `appShell`'s sidebar
+(`.dx-side > .dx-brand`), while ADR-0022 D5 puts it in a 48 px header spanning
+the full width, with the navigation pane beneath it. That is not a gap in dxjs;
+it is a second shape its shell does not offer, and asking for it is a design
+decision about the kit, not a bug report.
 
-So this is not code waiting on a one-line upstream fix. **Grouped navigation in
-`appShell` is the change that would let `web/src/shell.ts` go**, and until then
-the duplication is deliberate and written down here.
+So the honest state is this: **two of the three reasons are gone and the shell is
+still here**, because the third is enough on its own. What would let
+`web/src/shell.ts` go is a layout variant of `appShell` with a full-width header.
+Until that exists and is decided, the duplication is deliberate and written down
+here.
 
 The console imports nothing from `@dxjs/ui` today — only `@dxjs/core`,
 `@dxjs/dom` and `@dxjs/component` — so a dxjs release that touches the kit cannot
