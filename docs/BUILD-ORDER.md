@@ -1,0 +1,110 @@
+# Build order
+
+The ADRs decide; this file sequences. Each slice names what it delivers, which ADRs it
+implements, and **the gate that proves it** — a slice without a gate is not done.
+
+The ordering principle: the things that are expensive to retrofit go first (tenancy, the bus,
+the spine, audit), the things that are visible go early enough to steer the design, and the
+things that depend on another repository are placed where their dependency is already known.
+
+## Phase 0 — the skeleton and its fences
+
+| # | slice | ADRs | gate |
+|---|---|---|---|
+| 0.1 | Cargo workspace, six context crates, three interfaces, four adapters; CI | 0002 D1 | a context crate cannot depend on another context's `-impl` — fitness function fails the build |
+| 0.2 | PostgreSQL, migrations, RLS baseline, `SET LOCAL` tenant context | 0002 D3, 0005 D4 | a migration adding a tenant-scoped table without an RLS policy fails CI |
+| 0.3 | The command bus with all seven pipeline behaviors wired, including no-op admission | 0002 D2 | a handler that writes without a command fails the BOLA lint (seiva ADR-0029) |
+| 0.4 | Audit: table, hash chain, write-before-effect | 0013 D1, D2 | a command with no audit record fails the pipeline test |
+| 0.5 | The dxjs console shell, served by the binary, under the production CSP | 0009 D1, D2 | the CSP e2e proof, `gate:no-eval` |
+
+## Phase 1 — identity, tenancy, and the first real reach
+
+| # | slice | ADRs | gate |
+|---|---|---|---|
+| 1.1 | Organisations, teams, projects, the five roles, the permission table | 0005 D1, D5 | the generated cross-tenant test: every mutating endpoint × viewer / other-org / other-project ⇒ 403/404 |
+| 1.2 | OIDC login, sessions in cookies, refresh rotation, passkeys, break-glass | 0004 | SCIM deprovisioning tested against one real provider |
+| 1.3 | API keys and service accounts, hashed, expiring | 0004 D4 | an expired key is refused; last-use recorded |
+| 1.4 | `delonix-ui-node-client`: generated stubs, mTLS, error mapping, version negotiation | 0001 D1, 0003 D3/D4 | no other crate imports the generated types |
+| 1.5 | Environment registration (direct transport), capability probe, fleet list | 0003 D1/D4/D5, 0017 D4 | an unreachable environment renders *unreachable*, never zero — asserted in the UI test |
+
+## Phase 2 — the live spine and the first operational value
+
+| # | slice | ADRs | gate |
+|---|---|---|---|
+| 2.1 | SSE multiplexing, cursors, snapshot-then-delta, gap reporting | 0008 D1, D2 | a forced disconnect mid-stream resumes without loss, or reports a gap |
+| 2.2 | Generated event types, shared by server and console | 0008 D3 | generated client types committed and matching |
+| 2.3 | Workloads: list, inspect, lifecycle actions, logs | 0008, 0009 | a revoked grant closes an open stream within one heartbeat |
+| 2.4 | Jobs with phases, progress on the spine, claim fencing | 0002 D5, 0017 D1 | a killed replica's job is reclaimed and completes |
+| 2.5 | **The typed terminal**: generated grammar, parser, dispatch, completion | 0007 D1–D3 | fuzz the parser; CI fails when the engine's leaf count moves and ours does not |
+| 2.6 | `exec` PTY into a container, with its separate permission and transcript | 0007 D4 | refused on privileged / host-namespace workloads — asserted |
+
+## Phase 3 — governance
+
+| # | slice | ADRs | gate |
+|---|---|---|---|
+| 3.1 | Admission rules (typed set), three modes, effective-policy view | 0014 D1, D2 | dry-run counts what a rule *would* have blocked across the fleet |
+| 3.2 | Registry allowlist, signatures, scan results **with feed age** | 0014 D3 | a stale feed marks the environment stale; no green badge without a feed date |
+| 3.3 | Templates and catalog, published through dry-run admission | 0014 D4 | a template that admission would block cannot be published silently |
+| 3.4 | Secrets as references, write-only, never rendered | 0014 D5 | no API path returns a secret value — asserted over the whole route table |
+| 3.5 | SIEM export, durable and fenced, with lag metric | 0013 D5 | a SIEM down for 24 h loses no record and blocks no command |
+
+## Phase 4 — delivery
+
+| # | slice | ADRs | gate |
+|---|---|---|---|
+| 4.1 | Git sources through the egress guard; credentials in KMS | 0006 D4 | SSRF suite: private, loopback, link-local, metadata — before and after redirects |
+| 4.2 | Declarative mode, export-on-switch, forms that draft pull requests | 0006 D1, D2 | write forms disabled for Git-owned objects, with the file and line shown |
+| 4.3 | Drift shown with the engine's own semantics, fleet-wide | 0006 D3 | labelled *declared vs recorded*, never *vs running* |
+| 4.4 | Helm/Kustomize rendering in a sandbox with no network and no credentials | 0006 D5 | the renderer cannot resolve a hostname — asserted |
+
+## Phase 5 — FinOps
+
+| # | slice | ADRs | gate | depends on |
+|---|---|---|---|---|
+| 5.1 | The quantity ledger: schema, partitions, retention, rollups, size panel | 0010 D1, D4 | retention and partition rotation exist in the same PR as the table |
+| 5.2 | Agent sampling, source 2 (engine Prometheus) first — works today | 0010 D3 | every row carries its source; a source change is drawn as a marked step |
+| 5.3 | Source 1 (the engine's own FinOps ledger) | 0010 D3 | — | delonix ADR-0129 accepted |
+| 5.4 | Price book: versioned rates, validity windows, three rate kinds | 0011 D2 | re-pricing a past month shows both numbers side by side |
+| 5.5 | Allocation of fixed cost, with the unallocated remainder always visible | 0011 D3 | the remainder is never silently spread |
+| 5.6 | Cost rollups, drill-down to ledger rows, metered/estimated/forecast labels | 0011 D4, D5 | every figure opens into the rows that produced it |
+| 5.7 | Budgets, thresholds, notifications; showback | 0011 D6 | no budget stops a workload |
+
+## Phase 6 — the AI
+
+| # | slice | ADRs | gate |
+|---|---|---|---|
+| 6.1 | The proposal object: schema, table, lifecycle, review UI | 0012 D1, D6 | no path from model output to node state without a proposal and an approval |
+| 6.2 | Findings: display, group, suppress with reason and expiry; `DUI-FIN-nnn` fleet findings | 0010 D6, 0012 D2 | findings are identical on a laptop and on the thousandth node |
+| 6.3 | The product's MCP surface: Read and Propose tools only, scope-filtered | 0012 D3 | no Disruptive tool exists on this surface |
+| 6.4 | Redaction on the aggregation layer, with the positional parity test | 0012 D4 | parse the served `env` and compare per key — never substring over the document |
+| 6.5 | AI metering, budgets, net-saving panel, local-model option | 0012 D5 | the gateway down ⇒ the console is fully usable |
+
+## Phase 7 — production shape
+
+| # | slice | ADRs | gate |
+|---|---|---|---|
+| 7.1 | The `FROM scratch` image, signed, with SBOM; the agent image | 0015 D1 | no shell in the image — asserted |
+| 7.2 | `deploy/delonix/` manifests; CI installs the product with the engine on every PR | 0015 D2 | the engine's own apply path is exercised by its console |
+| 7.3 | The Helm chart, three replicas, default-deny NetworkPolicy, PDB | 0015 D3 | a rolling upgrade with two versions live breaks nothing |
+| 7.4 | Cross-replica fan-out and tunnelled-agent forwarding | 0015 D4, 0003 D2 | an event from replica B reaches a browser on replica A |
+| 7.5 | Backup, restore-in-CI, key material backed up separately | 0015 D6 | last night's backup restores and passes a smoke test, every release |
+| 7.6 | Expand-then-contract migration gate | 0015 D5 | a drop in the same release as the code that stops using it fails CI |
+
+## Phase 8 — fleet and edge
+
+| # | slice | ADRs | gate |
+|---|---|---|---|
+| 8.1 | Operations with phases, cancellation, compensation; cluster lifecycle with pinned versions | 0017 D1, D2 | a cancelled operation leaves a recorded, consistent state |
+| 8.2 | Upgrade campaigns: canary, soak, halt on first failure | 0017 D2 | a failure stops everything unstarted |
+| 8.3 | The default alert set, grouping, silences with expiry | 0017 D3 | no silence without an expiry |
+| 8.4 | Tunnelled transport, end to end | 0003 D2 | no inbound port at the site |
+| 8.5 | Signed intent bundles, expiry, conflict detection, content sets | 0016 | a simulated courier run (produce → carry → verify → apply → return) in CI |
+| 8.6 | Backup destruction and site recovery as authorised operations | 0017 D5 | destruction requires grant plus re-authentication |
+
+## What is not in any phase, deliberately
+
+Custom role composition (ADR-0005 D5), a general policy language (ADR-0014), an autonomous
+optimiser (ADR-0012), a public template marketplace (ADR-0014), a Portainer-compatible HTTP
+API (ADR-0001), chargeback invoicing — which belongs to `delonix-360` (ADR-0011 D6).
+
+Each is named in the ADR that rejected it, with the trigger that would reopen it.

@@ -1,0 +1,59 @@
+# Architecture Decision Records — delonix-ui
+
+Structural decisions for the Delonix control plane and console — one file per decision,
+`NNNN-title.md`, English source, like the engine's and Seiva's.
+
+An ADR states the context, the decision, the alternatives considered **and rejected**, and the
+consequences. An accepted ADR is never rewritten: a changed mind gets a new, superseding ADR.
+The status line in the document and the status in the table below must say the same thing.
+
+## Guardrails — a decision that breaks one of these is wrong
+
+Inherited from the engine, with one inversion and two additions (see
+[ADR-0001](0001-delonix-ui-is-a-fleet-consumer-of-the-node-contract.md) D2):
+
+1. **Contract only.** The engine is reached through `delonix.node.v1`, its MCP surface and its
+   published manifest schema. Never its state root, never its crates, never a shell on a node.
+2. **Tenancy, licensing and billing live here** — the inversion of the engine's guardrail #2.
+   They exist nowhere else, which is why this repository exists.
+3. **No operating-system shell is reachable from the web.** ADR-0007.
+4. **The frontend is never a security boundary.** Every authorization decision is taken by the
+   backend, on every request. ADR-0005.
+5. **No silent failure.** Unreachable reads *unreachable*; a number carries its age and its
+   source; a capability that was not probed is not offered.
+6. **No private-repo dependency.** `delonix`, `seiva` and `dxjs` are public.
+7. **A GO/NO-GO spike before any new privilege boundary.** This product is network-exposed.
+8. **No primitive written twice.** If Seiva has it, it is used, not re-implemented. ADR-0002.
+
+## Index
+
+| ADR | Title | Status |
+|---|---|---|
+| [0001](0001-delonix-ui-is-a-fleet-consumer-of-the-node-contract.md) | Delonix-UI is a fleet-level consumer of `delonix.node.v1` — never a fork, a patch or a second engine | **Accepted** (2026-12-13) |
+| [0002](0002-the-backend-is-one-seiva-application.md) | The backend is one Seiva application — six contexts, the command bus as the only writer | **Accepted** (2026-12-13) |
+| [0003](0003-an-environment-is-the-unit-of-reach.md) | An environment is the unit of reach — one agent, three transports, a measured capability set | **Accepted** (2026-12-13) |
+| [0004](0004-identity-comes-from-the-directory.md) | Identity comes from the directory — no password we can avoid, and every session is short | **Accepted** (2026-12-13) |
+| [0005](0005-authorization-is-one-check-with-the-database-underneath.md) | Authorization is one check in the application and row-level security underneath | **Accepted** (2026-12-13) |
+| [0006](0006-desired-state-lives-in-git.md) | Desired state lives in Git — the console is an editor and a window, never a second source of truth | **Accepted** (2026-12-13) |
+| [0007](0007-the-web-terminal-has-no-operating-system-shell.md) | The web terminal has no operating-system shell — a typed front end to the node contract | **Accepted** (2026-12-13) |
+| [0008](0008-one-live-spine.md) | One live spine — every moving thing is a resumable stream, and the console never polls | **Accepted** (2026-12-13) |
+| [0009](0009-the-console-is-dxjs-under-a-strict-csp.md) | The console is dxjs under a strict CSP — one bundle, no eval, every number with its provenance | **Accepted** (2026-12-13) |
+| [0010](0010-metering-is-a-quantity-ledger.md) | Metering is a quantity ledger — cumulative counters, differenced on read, never a price | **Accepted** (2026-12-13) |
+| [0011](0011-the-price-book-turns-quantities-into-money.md) | The price book turns quantities into money — versioned rates, explicit allocation, honest estimates | **Accepted** (2026-12-13) |
+| [0012](0012-the-model-proposes-deterministic-code-decides.md) | The model proposes, deterministic code decides, a person approves | **Accepted** (2026-12-13) |
+| [0013](0013-audit-is-append-only-and-leaves-for-the-siem.md) | Audit is append-only, hash-chained, and leaves for the SIEM | **Accepted** (2026-12-13) |
+| [0014](0014-admission-registry-governance-and-the-catalog.md) | What may run here — admission, registry governance and the catalog are one decision in three places | **Accepted** (2026-12-13) |
+| [0015](0015-one-image-two-targets.md) | One image, two targets — a delonix Pod for the normal case, Kubernetes for critical production | **Accepted** (2026-12-13) |
+| [0016](0016-edge-and-disconnected-are-the-same-product.md) | An air-gapped site is governed like a cloud cluster — signed intent bundles, time told honestly | **Accepted** (2026-12-13) |
+| [0017](0017-day-two-is-the-product.md) | Day two is the product — lifecycle as a tracked operation, alerting on symptoms | **Accepted** (2026-12-13) |
+
+## Dependencies on decisions in other repositories
+
+| this repo needs | there | state on 2026-12-13 |
+|---|---|---|
+| quantities published by the engine (core-seconds, byte-seconds), bounded ledger, `DLX-FIN-nnn` findings | delonix ADR-0129 | **draft, not yet decided** — ADR-0010 D3 ships a fallback over the engine's Prometheus series |
+| redaction boundary on everything served to a model | delonix ADR-0128 | **accepted 2026-12-13**; D1/D2/D6 built in PR #1406, D4/D5 pending |
+| `delonix cli schema -o json` — the machine-readable command tree | delonix, new | **not started**; ADR-0007 D2 generates from `cli_baseline.tsv` + real `--help` until it lands |
+| `Pod`/`Volume` translate to Kubernetes | delonix ADR-0123 | **accepted and built** |
+| node client-cert renewal authenticated by the current cert | delonix ADR-0108 | accepted — reused as-is by ADR-0003 D3 |
+| namespace ceilings in the single `policy.json`, tighten-only | delonix ADR-0119 D3 | decided 2026-12-05 |
