@@ -63,3 +63,42 @@ Inherited from the engine, with one inversion and two additions (see
 | `Pod`/`Volume` translate to Kubernetes | delonix ADR-0123 | **accepted and built** |
 | node client-cert renewal authenticated by the current cert | delonix ADR-0108 | accepted — reused as-is by ADR-0003 D3 |
 | namespace ceilings in the single `policy.json`, tighten-only | delonix ADR-0119 D3 | decided 2026-12-05 |
+
+## Open questions for the owner, found while building
+
+A decision an ADR did not make, and that building a slice forced, is written here rather than
+settled quietly in code. Each one names where the code currently stands, so the answer is a
+change to one place and not an archaeology exercise.
+
+| # | the question | where it stands now | found in |
+|---|---|---|---|
+| Q1 | **Do roles nest?** ADR-0005 D5 lists what each role *can*, and never says whether an operator also has a developer's deploy or an owner an operator's powers. | They do **not** nest, with two exceptions written into the table: every role reads (a literal table leaves an owner unable to see their own fleet), and the operator manages workloads (because "everything in an environment … restarts" cannot mean anything else). Someone who needs two sets holds two roles. | slice 1.1 |
+| Q2 | **Where does an organisation-level grant live?** D1 says grants live on projects. D5 gives the organisation owner powers that are about no project at all: billing, the identity binding, the price book. The model has no organisation-level grant to hold them. | An organisation-scoped permission is satisfied by holding the role **anywhere in the organisation** — so a team made owner of one project can reach billing. It never crosses an organisation, but it is wider than D5 reads. The alternative is a grant table at the organisation level, which is a schema change and an ADR amendment. | slice 1.1 |
+| Q3 | **Does the console adopt `appShell`?** Two of the three reasons it builds its own shell closed upstream (dxjs #20 and #22). The third is the shape: `appShell` puts the brand in the sidebar, ADR-0022 D5 puts it in a 48 px header across the full width. | The console keeps `web/src/shell.ts`. Closing this means a layout variant of `appShell` in dxjs — a design decision about that kit, not a defect in it. | slice 0.6 |
+
+## Corrections made while building
+
+Not an open question — a thing that was wrong, measured, and fixed in the slice that found it.
+Listed here because it changes how an accepted ADR's promise is kept, and the owner may want an
+amendment to say so in the ADR itself.
+
+**The platform escape hatch was a switch the application could flip** (found in slice 1.1, fixed
+there). ADR-0004 D5 gives a platform administrator a way to act inside somebody else's
+organisation, and slice 0.2 implemented it as the session setting `delonix_ui.platform`. A
+session setting is something the application role sets for itself. Measured on 2026-12-14
+against a real PostgreSQL, as `delonix_ui_app`: a scoped transaction saw **one** organisation,
+and the same role with `set_config('delonix_ui.platform','on',true)` saw **every** organisation.
+
+That defeats what ADR-0005 D4 is for. The second layer is supposed to catch what the
+application gets wrong; a switch the application can turn off is derived from the application
+being right, so one SQL injection — or one careless `set_config` in a query written a year from
+now — takes the whole layer away.
+
+`delonix_ui_is_platform()` now requires the setting **and** membership of a new role,
+`delonix_ui_platform`, which `bootstrap.sql` creates, grants to the owner, and refuses to grant
+to the application. Four corners are asserted in
+`iam/infrastructure/tests/cross_tenant.rs::the_application_role_cannot_turn_the_platform_switch_on`,
+and CI puts the old definition back and requires the test to fail.
+
+**An existing database must have `deploy/sql/bootstrap.sql` re-run (as a superuser) before this
+migration.** It fails with that sentence rather than with a missing-role error.

@@ -9,3 +9,13 @@ publish = false
 [dependencies]
 delonix-ui-iam-application = { path = "../application" }
 delonix-ui-iam-domain = { path = "../domain" }
+delonix-ui-platform = { path = "../../../platform" }
+delonix-ui-postgres = { path = "../../../adapters/postgres" }
+async-trait = "0.1"
+seiva-ports = { git = "https://github.com/ngolacloud/seiva", rev = "ae2924183193e3dbe425a9756f9d119d1cde1b80" }
+sqlx = { version = "0.8", default-features = false, features = ["postgres", "runtime-tokio", "uuid"] }
+uuid = { version = "1", features = ["v4"] }
+
+[dev-dependencies]
+tokio = { version = "1", features = ["rt-multi-thread", "macros"] }
+sqlx = { version = "0.8", default-features = false, features = ["postgres", "runtime-tokio", "uuid", "macros"] }

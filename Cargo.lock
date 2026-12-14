@@ -366,8 +366,15 @@ version = "0.1.0"
 name = "delonix-ui-iam-infrastructure"
 version = "0.1.0"
 dependencies = [
+ "async-trait",
  "delonix-ui-iam-application",
  "delonix-ui-iam-domain",
+ "delonix-ui-platform",
+ "delonix-ui-postgres",
+ "seiva-ports",
+ "sqlx",
+ "tokio",
+ "uuid",
 ]
 
 [[package]]

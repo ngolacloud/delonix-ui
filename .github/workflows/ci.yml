@@ -39,6 +39,10 @@ jobs:
         run: python3 -I scripts/design_gate.py
       - name: design gate self-test
         run: python3 -I scripts/design_gate.py --self-test
+      - name: authz gate (ADR-0005 D3, D6)
+        run: python3 -I scripts/authz_gate.py
+      - name: authz gate self-test
+        run: python3 -I scripts/authz_gate.py --self-test
       - name: the tokens are generated, not edited
         run: |
           python3 -I scripts/gen_tokens.py
@@ -139,6 +143,61 @@ jobs:
           DELONIX_UI_OWNER_URL: postgres://delonix_ui_owner:change-me-owner@127.0.0.1:5432/delonix_ui_rs
           DELONIX_UI_APP_URL: postgres://delonix_ui_app:change-me-app@127.0.0.1:5432/delonix_ui_rs
         run: cargo test -p delonix-ui-governance-infrastructure -- --ignored
+
+      # Tenant A against tenant B (ADR-0005 D6). The fixture gives both
+      # organisations the SAME subject, project slug and team slug, so nothing
+      # but the transaction's scope can tell them apart.
+      - name: cross-tenant isolation (Rust)
+        env:
+          DELONIX_UI_OWNER_URL: postgres://delonix_ui_owner:change-me-owner@127.0.0.1:5432/delonix_ui_rs
+          DELONIX_UI_APP_URL: postgres://delonix_ui_app:change-me-app@127.0.0.1:5432/delonix_ui_rs
+        run: cargo test -p delonix-ui-iam-infrastructure -- --ignored
+
+      # And the negatives for it. One opens the policy, the other takes FORCE
+      # away from the owner; the test has to notice each on its own.
+      - name: the tenancy isolation is load-bearing
+        env:
+          PGPASSWORD: change-me-owner
+          OWNER: psql -h 127.0.0.1 -U delonix_ui_owner -d delonix_ui_rs -q -v ON_ERROR_STOP=1
+          DELONIX_UI_OWNER_URL: postgres://delonix_ui_owner:change-me-owner@127.0.0.1:5432/delonix_ui_rs
+          DELONIX_UI_APP_URL: postgres://delonix_ui_app:change-me-app@127.0.0.1:5432/delonix_ui_rs
+        run: |
+          set -u
+          $OWNER -c "CREATE POLICY leak ON team_project_roles USING (true)"
+          if cargo test -p delonix-ui-iam-infrastructure -- --ignored >/dev/null 2>&1; then
+            echo "a permissive policy was added and the cross-tenant test stayed green"
+            exit 1
+          fi
+          echo "a permissive policy is caught"
+          $OWNER -c "DROP POLICY leak ON team_project_roles"
+
+          $OWNER -c "ALTER TABLE team_project_roles NO FORCE ROW LEVEL SECURITY"
+          if cargo test -p delonix-ui-iam-infrastructure -- --ignored >/dev/null 2>&1; then
+            echo "FORCE was removed and the cross-tenant test stayed green"
+            exit 1
+          fi
+          echo "removing FORCE is caught"
+          $OWNER -c "ALTER TABLE team_project_roles FORCE ROW LEVEL SECURITY"
+
+          # And the third: the platform escape hatch back to a bare session
+          # setting, which is how slice 0.2 left it and what the application
+          # role could flip for itself.
+          $OWNER -c "CREATE OR REPLACE FUNCTION delonix_ui_is_platform() RETURNS boolean
+                     LANGUAGE sql STABLE AS \$\$
+                       SELECT coalesce(current_setting('delonix_ui.platform', true), '') = 'on'
+                     \$\$"
+          if cargo test -p delonix-ui-iam-infrastructure -- --ignored >/dev/null 2>&1; then
+            echo "the platform switch became a bare setting again and the test stayed green"
+            exit 1
+          fi
+          echo "a flippable platform switch is caught"
+          $OWNER -c "CREATE OR REPLACE FUNCTION delonix_ui_is_platform() RETURNS boolean
+                     LANGUAGE sql STABLE AS \$\$
+                       SELECT coalesce(current_setting('delonix_ui.platform', true), '') = 'on'
+                          AND pg_has_role(current_user, 'delonix_ui_platform', 'USAGE')
+                     \$\$"
+
+          cargo test -p delonix-ui-iam-infrastructure -- --ignored
 
       # The negatives. A guard never seen to fail is not a guard, and these two
       # overlap, so each is removed in turn and the test must notice WHICH layer

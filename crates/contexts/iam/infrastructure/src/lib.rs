@@ -7,4 +7,11 @@
 //! Enforced by `scripts/layer_gate.py` (ADR-0020 D4) and, once the framework is
 //! wired in slice 0.3, by `cargo seiva lint` as well.
 //!
-//! Empty by design: slice 0.1 builds the fences, not the code they constrain.
+//! Slice 1.1 fills it: [`roles`] reads what a caller holds and implements the
+//! `ScopeCheck` port with the decision from `iam/domain`.
+
+#![forbid(unsafe_code)]
+
+pub mod roles;
+
+pub use roles::PostgresRoles;
