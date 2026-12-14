@@ -86,8 +86,13 @@ pub enum Permission {
     EnvironmentOperate,
     /// The typed delonix REPL (ADR-0007 D1–D3).
     EngineRepl,
-    /// Grants inside the project.
+    /// Grants inside the project: the four project roles, on one project.
     AccessGrant,
+    /// Grants at the organisation level (ADR-0024 D3) — including the
+    /// organisation owner itself, which is why it is separate from
+    /// [`Permission::AccessGrant`] and why only the owner carries it. A project
+    /// administrator who could write this would be able to appoint themselves.
+    AccessGrantOrganisation,
     /// Price-book allocation for the project (ADR-0011 D3).
     CostAllocate,
     /// Templates and the catalog (ADR-0014 D4).
@@ -113,13 +118,14 @@ pub enum Permission {
 }
 
 impl Permission {
-    pub const ALL: [Permission; 16] = [
+    pub const ALL: [Permission; 17] = [
         Permission::Read,
         Permission::WorkloadDeploy,
         Permission::ContainerTerminal,
         Permission::EnvironmentOperate,
         Permission::EngineRepl,
         Permission::AccessGrant,
+        Permission::AccessGrantOrganisation,
         Permission::CostAllocate,
         Permission::TemplateManage,
         Permission::EnvironmentRegister,
@@ -150,7 +156,8 @@ impl Permission {
     /// it — see [`Scope`].
     pub const fn scope(self) -> Scope {
         match self {
-            Permission::EnvironmentRegister
+            Permission::AccessGrantOrganisation
+            | Permission::EnvironmentRegister
             | Permission::IdentityBind
             | Permission::PriceBookManage
             | Permission::BillingManage
@@ -168,6 +175,7 @@ impl Permission {
             Permission::EnvironmentOperate => "environment.operate",
             Permission::EngineRepl => "engine.repl",
             Permission::AccessGrant => "access.grant",
+            Permission::AccessGrantOrganisation => "access.grant.organisation",
             Permission::CostAllocate => "cost.allocate",
             Permission::TemplateManage => "template.manage",
             Permission::EnvironmentRegister => "environment.register",
@@ -197,19 +205,28 @@ pub enum Scope {
 
 /// **The table.** ADR-0005 D5, in code, where it can be read in one sitting.
 ///
-/// Two readings of D5 had to be settled here, and both are written down rather
-/// than assumed — see `docs/adr/0005-*.md` and the note in the slice 1.1 pull
-/// request:
+/// **The technical ladder nests; the administrative roles are orthogonal.** That
+/// is ADR-0024 D1, and it is what this table already said before the ADR did —
+/// `where_the_table_already_nests` prints the reticulum it forms:
 ///
-///   * **Every role reads.** D5 spells out reading only for the viewer, but a
-///     literal table would leave an organisation owner unable to see their own
-///     fleet. The viewer row is the floor, not an alternative to the others.
-///   * **Roles do not otherwise nest.** A project admin does not get a
-///     developer's deploy, and an owner does not get an operator's environment
-///     powers. Somebody who needs both holds both roles, and the union gives
-///     them both. The one place this bends is the operator, because "everything
-///     in an environment … restarts" cannot mean anything except managing the
-///     workloads in it.
+/// ```text
+/// viewer ⊂ developer ⊂ operator          the technical ladder
+/// project_admin      ∩ operator           = { read }
+/// organisation_owner ∩ operator           = { read }
+/// project_admin      ∩ organisation_owner = { read }
+/// ```
+///
+/// Reading is the floor of the whole table, not an alternative to the rest: D5
+/// spells it out only for the viewer, but a literal reading would leave an
+/// organisation owner unable to see their own fleet. Above that floor, the
+/// ladder nests because an operator who could not deploy would be an operator
+/// who cannot restart anything, and the two administrative roles do not, because
+/// a project administrator's job is grants and cost — making that job carry
+/// `environment.operate` over nodes, networks and storage widens the blast
+/// radius of the person who does the paperwork.
+///
+/// Somebody who needs two sets holds two roles, and the union gives them both:
+/// see [`Role::PROJECT_FULL_CONTROL`], which is that answer named.
 ///
 /// Destructive permissions appear in no row at all. That is D5's "never implied
 /// by a role", and it is asserted for all four of them against all five roles.
@@ -236,6 +253,7 @@ const fn grants(role: Role) -> &'static [Permission] {
         ],
         Role::OrganisationOwner => &[
             Permission::Read,
+            Permission::AccessGrantOrganisation,
             Permission::EnvironmentRegister,
             Permission::IdentityBind,
             Permission::PriceBookManage,
@@ -254,6 +272,42 @@ impl Role {
     pub fn permissions(self) -> &'static [Permission] {
         grants(self)
     }
+
+    /// May this role be granted on a *project* (ADR-0024 D2)?
+    ///
+    /// Derived from the table rather than listed: a role may be granted at a
+    /// level only if every permission it carries is decided at that level or
+    /// below. The organisation owner carries billing, so granting it on one
+    /// project would be granting billing on one project — which is not a thing
+    /// — and under a grant that flows downward it would be granting billing
+    /// outright. `team_project_roles`' `CHECK` says the same in SQL, and
+    /// `every_role_name_is_in_the_migrations_check` holds the two together.
+    pub fn grantable_on_project(self) -> bool {
+        grants(self)
+            .iter()
+            .all(|p| matches!(p.scope(), Scope::Project))
+    }
+
+    /// Every role may be granted on the organisation: "viewer of everything we
+    /// run" is a real grant, and so is "project administrator of every project".
+    /// Kept as a function, and not merely assumed, so that the day a role is
+    /// added the question is asked of it too.
+    pub fn grantable_on_organisation(self) -> bool {
+        let _ = self;
+        true
+    }
+
+    /// Full control of one project, named (ADR-0024 D1).
+    ///
+    /// Non-nesting roles have a cost, and this is it measured: nobody holds
+    /// every project-level power with one role, so the console writes these two
+    /// rows rather than inventing a sixth role that quietly means both. Two
+    /// grants in the audit log is a more honest record than one grant that has
+    /// to be expanded by whoever reads it.
+    ///
+    /// `project_full_control_is_exactly_the_project_powers` asserts this covers
+    /// every non-destructive project-scoped permission, and nothing beyond.
+    pub const PROJECT_FULL_CONTROL: [Role; 2] = [Role::Operator, Role::ProjectAdmin];
 }
 
 /// The union of a set of roles — and the empty union is denial (ADR-0005 D1).
@@ -362,22 +416,24 @@ impl ObjectPath {
 // The decision
 // ---------------------------------------------------------------------------
 
-/// What the caller holds, as the database answered it.
+/// What the caller holds, as the database answered it: the roles granted on the
+/// project the path names, and the roles granted on the organisation itself.
 ///
-/// `organisation_wide` is the union of the caller's roles across every project
-/// in the organisation. It exists because of a gap in ADR-0005: D1 says grants
-/// live on projects, and D5 gives the organisation owner powers that are not
-/// about any project — billing, the identity binding, the price book. With no
-/// organisation-level grant in the model, the only consistent reading is that
-/// holding `organisation_owner` anywhere in the organisation is holding it. That
-/// is recorded as an open question for the owner rather than hidden here: it
-/// means a team made owner of one project can reach billing. It never crosses an
-/// organisation, which is the line that matters most, but it is wider than the
-/// ADR's words suggest.
+/// The second field was called `organisation_wide` in slice 1.1 and held
+/// something else — the union of the caller's roles across *every project* in
+/// the organisation, because the model had no organisation-level grant to read.
+/// The rename is deliberate: the old name described a reading that let a role
+/// granted on one project answer an organisation-level question, which was a
+/// privilege escalation inside a tenant (ADR-0024 D2, and the migration
+/// `20261214120000_organisation_grants.sql` says how it was reachable). A field
+/// whose meaning changes should not keep its name, or the next reader trusts an
+/// old understanding.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Held {
+    /// Granted on the project this path belongs to.
     pub on_project: Vec<Role>,
-    pub organisation_wide: Vec<Role>,
+    /// Granted on the organisation — and therefore on everything inside it.
+    pub on_organisation: Vec<Role>,
 }
 
 /// Why a command was refused. The rule is a stable string: it goes into the
@@ -436,16 +492,28 @@ pub fn decide(required: Permission, path: &str, held: &Held) -> Result<(), Refus
         return Err(Refusal::DestructiveWithoutGrant);
     }
 
+    // **A grant flows down the hierarchy, never up** (ADR-0024 D2). ADR-0005 D1
+    // draws four levels, "each a strict subset of the one above", and this is
+    // that sentence as code: a role held on the organisation answers for every
+    // project in it, and a role held on a project answers for nothing above it.
+    //
+    // The upward direction is the one that was wrong, and it was wrong in the
+    // repository rather than here — slice 1.1 filled the organisation list from
+    // the projects. Both halves are now asserted: the downward flow by
+    // `an_organisation_grant_reaches_the_projects_under_it`, the refusal to
+    // climb by `roles_on_one_project_do_not_answer_for_the_organisation`.
     match (required.scope(), object.project()) {
         (Scope::Organisation, None) => {
-            if union_carries(&held.organisation_wide, required) {
+            if union_carries(&held.on_organisation, required) {
                 Ok(())
             } else {
                 Err(Refusal::NotCarried)
             }
         }
         (Scope::Project, Some(_)) => {
-            if union_carries(&held.on_project, required) {
+            if union_carries(&held.on_project, required)
+                || union_carries(&held.on_organisation, required)
+            {
                 Ok(())
             } else {
                 Err(Refusal::NotCarried)
@@ -519,6 +587,7 @@ mod tests {
             Role::OrganisationOwner,
             &[
                 Permission::Read,
+                Permission::AccessGrantOrganisation,
                 Permission::EnvironmentRegister,
                 Permission::IdentityBind,
                 Permission::PriceBookManage,
@@ -588,7 +657,7 @@ mod tests {
     fn a_destructive_permission_is_refused_even_to_the_owner() {
         let owner = Held {
             on_project: vec![Role::OrganisationOwner],
-            organisation_wide: vec![Role::OrganisationOwner],
+            on_organisation: vec![Role::OrganisationOwner],
         };
         for permission in Permission::ALL.into_iter().filter(|p| p.is_destructive()) {
             assert_eq!(
@@ -643,7 +712,7 @@ mod tests {
             assert_eq!(ObjectPath::parse(bad), None, "{bad:?} should not parse");
             let held = Held {
                 on_project: vec![Role::Operator],
-                organisation_wide: vec![Role::OrganisationOwner],
+                on_organisation: vec![Role::OrganisationOwner],
             };
             assert_eq!(
                 decide(Permission::Read, bad, &held),
@@ -686,7 +755,7 @@ mod tests {
     fn a_level_cannot_be_satisfied_by_another_level() {
         let everything = Held {
             on_project: Role::ALL.to_vec(),
-            organisation_wide: Role::ALL.to_vec(),
+            on_organisation: Role::ALL.to_vec(),
         };
         // An organisation-scoped permission against a project path.
         assert_eq!(
@@ -706,7 +775,7 @@ mod tests {
         // project one must not be read for an organisation-level question.
         let project_only = Held {
             on_project: vec![Role::OrganisationOwner],
-            organisation_wide: Vec::new(),
+            on_organisation: Vec::new(),
         };
         assert_eq!(
             decide(Permission::BillingManage, "organisation", &project_only),
@@ -714,7 +783,7 @@ mod tests {
         );
         let wide = Held {
             on_project: Vec::new(),
-            organisation_wide: vec![Role::OrganisationOwner],
+            on_organisation: vec![Role::OrganisationOwner],
         };
         assert_eq!(
             decide(Permission::BillingManage, "organisation", &wide),
@@ -731,7 +800,7 @@ mod tests {
     fn a_viewer_may_read_and_nothing_else() {
         let viewer = Held {
             on_project: vec![Role::Viewer],
-            organisation_wide: vec![Role::Viewer],
+            on_organisation: vec![Role::Viewer],
         };
         assert_eq!(decide(Permission::Read, "project/atlas", &viewer), Ok(()));
         for permission in Permission::ALL
@@ -762,34 +831,76 @@ mod tests {
 
     #[test]
     fn every_role_name_is_in_the_migrations_check() {
-        // Two copies of the five role names exist — this list and the CHECK in
-        // `migrations/…_tenancy.sql`. One of them is the law; this proves the
-        // other agrees, by reading it, so a rename cannot land on one side only.
-        let sql = std::fs::read_to_string(concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/../../../../migrations/20261214003000_tenancy.sql"
-        ))
-        .expect("the tenancy migration is where this test expects it");
-        let check = sql
-            .split("role            text NOT NULL CHECK (role IN (")
-            .nth(1)
-            .expect("the role CHECK moved — update this test with it")
-            .split("))")
-            .next()
-            .unwrap();
-        for role in Role::ALL {
-            let quoted = format!("'{}'", role.as_str());
-            assert!(
-                check.contains(&quoted),
-                "{role} is not in the migration's CHECK",
-            );
+        // Three copies of the role names exist: this enum, the CHECK on
+        // `team_organisation_roles`, and the CHECK on `team_project_roles`.
+        // The enum is not the law — the database is — so this reads both files
+        // and proves the enum agrees with them, including the *difference*
+        // between the two CHECKs, which is ADR-0024 D2 in SQL.
+        fn check_body<'a>(sql: &'a str, after: &str) -> &'a str {
+            sql.split(after)
+                .nth(1)
+                .unwrap_or_else(|| panic!("the CHECK after {after:?} moved — update this test"))
+                .split("))")
+                .next()
+                .unwrap()
         }
-        // And nothing in the CHECK that this enum does not know: the count of
-        // quoted names must match, or one side has a value the other denies.
-        assert_eq!(
-            check.matches('\'').count() / 2,
-            Role::ALL.len(),
-            "the CHECK and the enum list a different number of roles",
+        fn names(body: &str) -> Vec<&str> {
+            body.split('\'').skip(1).step_by(2).collect()
+        }
+        let read = |file: &str| {
+            std::fs::read_to_string(format!(
+                "{}/../../../../migrations/{file}",
+                env!("CARGO_MANIFEST_DIR")
+            ))
+            .unwrap_or_else(|_| panic!("{file} is not where this test expects it"))
+        };
+        let grants_sql = read("20261214120000_organisation_grants.sql");
+
+        // The organisation table takes every role this enum knows, and no more.
+        let on_org = names(check_body(
+            &grants_sql,
+            "role            text NOT NULL CHECK (role IN (",
+        ));
+        let mut expected_org: Vec<&str> = Role::ALL
+            .iter()
+            .filter(|r| r.grantable_on_organisation())
+            .map(|r| r.as_str())
+            .collect();
+        let mut got_org = on_org.clone();
+        got_org.sort_unstable();
+        expected_org.sort_unstable();
+        assert_eq!(got_org, expected_org, "team_organisation_roles' CHECK");
+        assert_eq!(on_org.len(), 5, "a role was added or removed on one side");
+
+        // The project table takes only the roles whose every permission is
+        // decided at the project level — which is why the organisation owner is
+        // absent from it, and why the escalation of slice 1.1 cannot be written.
+        let on_project = names(check_body(
+            &grants_sql,
+            "ADD CONSTRAINT team_project_roles_role_check\n    CHECK (role IN (",
+        ));
+        let mut expected_project: Vec<&str> = Role::ALL
+            .iter()
+            .filter(|r| r.grantable_on_project())
+            .map(|r| r.as_str())
+            .collect();
+        let mut got_project = on_project.clone();
+        got_project.sort_unstable();
+        expected_project.sort_unstable();
+        assert_eq!(got_project, expected_project, "team_project_roles' CHECK");
+        assert!(
+            !on_project.contains(&Role::OrganisationOwner.as_str()),
+            "the organisation owner is grantable on a project again — \
+             that is the escalation ADR-0024 D2 closed",
+        );
+
+        // And the original CHECK is still the one this narrows, so a reader of
+        // the first migration is not left believing the wider list.
+        let tenancy = read("20261214003000_tenancy.sql");
+        assert!(
+            tenancy.contains("'project_admin', 'organisation_owner')),"),
+            "the tenancy migration's CHECK moved — the narrowing above may now \
+             be narrowing something else",
         );
     }
 
@@ -806,6 +917,190 @@ mod tests {
                 );
             }
         }
-        assert_eq!(Permission::ALL.len(), 16);
+        assert_eq!(Permission::ALL.len(), 17);
+    }
+    /// ADR-0024 D1, printed rather than claimed. The shape this asserts is the
+    /// one the answer to Q1 is built on: a technical ladder that nests, and two
+    /// administrative roles that meet everything else only at `read`.
+    #[test]
+    fn where_the_table_already_nests() {
+        let subset = |a: Role, b: Role| a.permissions().iter().all(|p| b.carries(*p));
+
+        // The ladder, in order.
+        assert!(subset(Role::Viewer, Role::Developer));
+        assert!(subset(Role::Developer, Role::Operator));
+        assert!(!subset(Role::Operator, Role::Developer));
+
+        // The administrative roles are not on it, in either direction.
+        for admin in [Role::ProjectAdmin, Role::OrganisationOwner] {
+            for rung in [Role::Developer, Role::Operator] {
+                assert!(!subset(rung, admin), "{rung} ⊂ {admin}");
+                assert!(!subset(admin, rung), "{admin} ⊂ {rung}");
+            }
+            // ... and each meets the ladder only at the floor.
+            let shared: Vec<Permission> = admin
+                .permissions()
+                .iter()
+                .copied()
+                .filter(|p| Role::Operator.carries(*p))
+                .collect();
+            assert_eq!(shared, vec![Permission::Read], "{admin} ∩ operator");
+        }
+
+        // Nor are the two administrative roles on one ladder together.
+        assert!(!subset(Role::ProjectAdmin, Role::OrganisationOwner));
+        assert!(!subset(Role::OrganisationOwner, Role::ProjectAdmin));
+    }
+
+    /// ADR-0024 D1: the two roles the console writes for "full control of this
+    /// project" cover every project power, and reach nothing above the project.
+    #[test]
+    fn project_full_control_is_exactly_the_project_powers() {
+        let held = Held {
+            on_project: Role::PROJECT_FULL_CONTROL.to_vec(),
+            on_organisation: Vec::new(),
+        };
+        for permission in Permission::ALL {
+            let allowed = match permission.scope() {
+                Scope::Project => decide(permission, "project/atlas", &held).is_ok(),
+                Scope::Organisation => decide(permission, "organisation", &held).is_ok(),
+            };
+            let should = permission.scope() == Scope::Project && !permission.is_destructive();
+            assert_eq!(allowed, should, "{permission} under full project control");
+        }
+
+        // And it is minimal: drop either role and something is lost.
+        for dropped in Role::PROJECT_FULL_CONTROL {
+            let rest: Vec<Role> = Role::PROJECT_FULL_CONTROL
+                .into_iter()
+                .filter(|r| *r != dropped)
+                .collect();
+            let thinner = Held {
+                on_project: rest,
+                on_organisation: Vec::new(),
+            };
+            let lost = Permission::ALL.into_iter().any(|p| {
+                p.scope() == Scope::Project
+                    && !p.is_destructive()
+                    && decide(p, "project/atlas", &thinner).is_err()
+            });
+            assert!(lost, "{dropped} adds nothing — the preset is not minimal");
+        }
+    }
+
+    /// ADR-0024 D2, the downward half: a role granted on the organisation
+    /// answers for every project in it. Without this an organisation owner
+    /// could not read their own fleet, which is the thing "every role reads"
+    /// exists to prevent.
+    #[test]
+    fn an_organisation_grant_reaches_the_projects_under_it() {
+        let owner = Held {
+            on_project: Vec::new(),
+            on_organisation: vec![Role::OrganisationOwner],
+        };
+        assert_eq!(decide(Permission::Read, "project/atlas", &owner), Ok(()));
+        assert_eq!(
+            decide(
+                Permission::Read,
+                "project/atlas/environment/casa-lab/namespace/default",
+                &owner
+            ),
+            Ok(())
+        );
+        // It reaches down, and it carries only what the role carries: the owner
+        // is still not an operator anywhere.
+        assert_eq!(
+            decide(Permission::EnvironmentOperate, "project/atlas", &owner),
+            Err(Refusal::NotCarried),
+        );
+
+        // An operator granted across the organisation operates every project.
+        let fleet = Held {
+            on_project: Vec::new(),
+            on_organisation: vec![Role::Operator],
+        };
+        assert_eq!(
+            decide(Permission::EnvironmentOperate, "project/atlas", &fleet),
+            Ok(())
+        );
+        // ... and still reaches nothing at the organisation itself.
+        assert_eq!(
+            decide(Permission::BillingManage, "organisation", &fleet),
+            Err(Refusal::NotCarried),
+        );
+    }
+
+    /// ADR-0024 D2 and D3 together: the escalation slice 1.1 shipped with, and
+    /// why it cannot be walked any more.
+    ///
+    /// The path was: a project administrator holds `access.grant`, writes an
+    /// `organisation_owner` row on their own project, and the repository folded
+    /// every project role into the organisation list. Two independent things
+    /// now stop it, and both are asserted — here for the model, and in
+    /// `cross_tenant.rs` for the schema.
+    #[test]
+    fn a_project_administrator_cannot_reach_the_organisation() {
+        // 1. The role is not grantable at the project level at all.
+        assert!(!Role::OrganisationOwner.grantable_on_project());
+        for role in Role::ALL {
+            assert_eq!(
+                role.grantable_on_project(),
+                role != Role::OrganisationOwner,
+                "{role} changed level",
+            );
+        }
+
+        // 2. Even held on a project, it answers no organisation question — the
+        //    upward direction does not exist.
+        let as_if = Held {
+            on_project: vec![Role::OrganisationOwner],
+            on_organisation: Vec::new(),
+        };
+        for permission in Permission::ALL
+            .into_iter()
+            .filter(|p| p.scope() == Scope::Organisation)
+        {
+            assert!(
+                decide(permission, "organisation", &as_if).is_err(),
+                "a project-level owner reached {permission}",
+            );
+        }
+
+        // 3. And granting at the organisation needs a permission that only the
+        //    organisation owner carries, so a project administrator cannot
+        //    appoint one.
+        let admin = Held {
+            on_project: vec![Role::ProjectAdmin],
+            on_organisation: vec![Role::ProjectAdmin],
+        };
+        assert_eq!(
+            decide(Permission::AccessGrantOrganisation, "organisation", &admin),
+            Err(Refusal::NotCarried),
+        );
+        let owner = Held {
+            on_project: Vec::new(),
+            on_organisation: vec![Role::OrganisationOwner],
+        };
+        assert_eq!(
+            decide(Permission::AccessGrantOrganisation, "organisation", &owner),
+            Ok(())
+        );
+    }
+
+    /// The hole ADR-0024 D3 closes: before it, nobody carried a grant at the
+    /// organisation level, so the first project administrator could only come
+    /// from the bootstrap and an owner could not appoint anyone.
+    #[test]
+    fn somebody_can_grant_at_every_level() {
+        for scope in [Scope::Project, Scope::Organisation] {
+            let granter = Permission::ALL
+                .into_iter()
+                .find(|p| p.scope() == scope && p.as_str().starts_with("access.grant"));
+            let permission = granter.unwrap_or_else(|| panic!("no grant permission at {scope:?}"));
+            assert!(
+                Role::ALL.into_iter().any(|r| r.carries(permission)),
+                "{permission} is carried by no role, so nobody can grant at {scope:?}",
+            );
+        }
     }
 }

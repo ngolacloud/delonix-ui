@@ -35,13 +35,25 @@ const TEAM: &str = "platform";
 struct Tenant {
     organisation: Uuid,
     user: Uuid,
+    team: Uuid,
 }
 
-/// One organisation, with a user in a team that holds `role` on a project named
-/// `PROJECT`. Seeded by the owner under the platform policy, because creating an
-/// organisation is a platform transaction (ADR-0004 D5) and the application role
-/// deliberately cannot do it.
-async fn seed(owner: &Db, role: Role, project_status: &str, user_status: &str) -> Tenant {
+/// Which table the grant goes into (ADR-0024 D2). Explicit, because a fixture
+/// that chose the table from the role would be hiding the very distinction
+/// these tests exist to check.
+#[derive(Clone, Copy)]
+enum Grant {
+    OnProject(Role),
+    OnOrganisation(Role),
+}
+
+/// One organisation, with a user in a team that holds `grant` — either on a
+/// project named `PROJECT`, or on the organisation itself. The project always
+/// exists, so that a test of an organisation grant can still ask a project
+/// question of it. Seeded by the owner under the platform policy, because
+/// creating an organisation is a platform transaction (ADR-0004 D5) and the
+/// application role deliberately cannot do it.
+async fn seed(owner: &Db, grant: Grant, project_status: &str, user_status: &str) -> Tenant {
     let organisation = Uuid::new_v4();
     let user = Uuid::new_v4();
     let team = Uuid::new_v4();
@@ -105,22 +117,44 @@ async fn seed(owner: &Db, role: Role, project_status: &str, user_status: &str) -
     .await
     .expect("membership");
 
-    sqlx::query(
-        "INSERT INTO team_project_roles
-             (organisation_id, team_id, project_id, role, granted_ms, granted_by)
-         VALUES ($1, $2, $3, $4, 0, $5)",
-    )
-    .bind(organisation)
-    .bind(team)
-    .bind(project)
-    .bind(role.as_str())
-    .bind(user)
-    .execute(&mut *tx)
-    .await
-    .expect("grant");
+    match grant {
+        Grant::OnProject(role) => {
+            sqlx::query(
+                "INSERT INTO team_project_roles
+                     (organisation_id, team_id, project_id, role, granted_ms, granted_by)
+                 VALUES ($1, $2, $3, $4, 0, $5)",
+            )
+            .bind(organisation)
+            .bind(team)
+            .bind(project)
+            .bind(role.as_str())
+            .bind(user)
+            .execute(&mut *tx)
+            .await
+            .expect("project grant");
+        }
+        Grant::OnOrganisation(role) => {
+            sqlx::query(
+                "INSERT INTO team_organisation_roles
+                     (organisation_id, team_id, role, granted_ms, granted_by)
+                 VALUES ($1, $2, $3, 0, $4)",
+            )
+            .bind(organisation)
+            .bind(team)
+            .bind(role.as_str())
+            .bind(user)
+            .execute(&mut *tx)
+            .await
+            .expect("organisation grant");
+        }
+    }
 
     tx.commit().await.expect("commit seed");
-    Tenant { organisation, user }
+    Tenant {
+        organisation,
+        user,
+        team,
+    }
 }
 
 async fn connect() -> (Db, PostgresRoles) {
@@ -142,8 +176,8 @@ async fn connect() -> (Db, PostgresRoles) {
 #[ignore = "needs a database"]
 async fn the_same_question_in_two_organisations_gets_two_answers() {
     let (owner, roles) = connect().await;
-    let a = seed(&owner, Role::Operator, "active", "active").await;
-    let b = seed(&owner, Role::Viewer, "active", "active").await;
+    let a = seed(&owner, Grant::OnProject(Role::Operator), "active", "active").await;
+    let b = seed(&owner, Grant::OnProject(Role::Viewer), "active", "active").await;
 
     let in_a = roles
         .held(a.organisation, SUBJECT, Some(PROJECT))
@@ -174,28 +208,41 @@ async fn the_same_question_in_two_organisations_gets_two_answers() {
 #[ignore = "needs a database"]
 async fn another_organisations_grants_are_invisible() {
     let (owner, roles) = connect().await;
-    let a = seed(&owner, Role::Viewer, "active", "active").await;
-    let _b = seed(&owner, Role::OrganisationOwner, "active", "active").await;
+    let a = seed(&owner, Grant::OnProject(Role::Viewer), "active", "active").await;
+    let _b = seed(
+        &owner,
+        Grant::OnOrganisation(Role::OrganisationOwner),
+        "active",
+        "active",
+    )
+    .await;
 
-    // Inside A, the only grant visible is A's own. B seeded an owner with the
-    // same subject on a project with the same slug; if any of it leaked, this
-    // would be two roles, or the wrong one.
+    // Inside A, the only grant visible is A's own. B seeded an organisation
+    // owner with the same subject, the same team slug and a project with the
+    // same slug; if any of it leaked, this would be two roles, or the wrong one.
     let in_a = roles
         .held(a.organisation, SUBJECT, Some(PROJECT))
         .await
         .expect("held");
     assert_eq!(in_a.on_project, vec![Role::Viewer]);
-    assert_eq!(in_a.organisation_wide, vec![Role::Viewer]);
+    // ... and a project grant contributes nothing at the organisation level.
+    // In slice 1.1 this field was the union across every project and this line
+    // read `vec![Role::Viewer]`; that reading was the escalation (ADR-0024 D2).
+    assert_eq!(in_a.on_organisation, Vec::new());
 
-    // The same, asked of the raw table inside A's transaction: the policy, not
-    // the query, is what limits this count — the query has no WHERE at all.
+    // The same, asked of the raw tables inside A's transaction: the policy, not
+    // the query, is what limits these counts — the queries have no WHERE at all.
+    // Both grant tables are asked, because a policy that was forgotten on the
+    // newer one would be invisible to every test that goes through `held`.
     let mut tx = owner.tenant_tx(a.organisation).await.expect("tenant tx");
-    let (count,): (i64,) = sqlx::query_as("SELECT count(*) FROM team_project_roles")
-        .fetch_one(&mut *tx)
-        .await
-        .expect("count");
+    for (table, expected) in [("team_project_roles", 1), ("team_organisation_roles", 0)] {
+        let (count,): (i64,) = sqlx::query_as(&format!("SELECT count(*) FROM {table}"))
+            .fetch_one(&mut *tx)
+            .await
+            .expect("count");
+        assert_eq!(count, expected, "A's view of {table}");
+    }
     tx.rollback().await.expect("rollback");
-    assert_eq!(count, 1, "A sees exactly its own grant");
 }
 
 /// An organisation that has never been scoped to sees nothing, and an unset
@@ -204,7 +251,7 @@ async fn another_organisations_grants_are_invisible() {
 #[ignore = "needs a database"]
 async fn an_organisation_with_no_grants_holds_nothing() {
     let (owner, roles) = connect().await;
-    let _a = seed(&owner, Role::Operator, "active", "active").await;
+    let _a = seed(&owner, Grant::OnProject(Role::Operator), "active", "active").await;
     let empty = Uuid::new_v4();
 
     let held = roles
@@ -225,7 +272,7 @@ async fn an_organisation_with_no_grants_holds_nothing() {
 async fn a_user_who_is_not_active_holds_nothing() {
     let (owner, roles) = connect().await;
     for status in ["suspended", "deprovisioned"] {
-        let t = seed(&owner, Role::Operator, "active", status).await;
+        let t = seed(&owner, Grant::OnProject(Role::Operator), "active", status).await;
         let held = roles
             .held(t.organisation, SUBJECT, Some(PROJECT))
             .await
@@ -239,7 +286,13 @@ async fn a_user_who_is_not_active_holds_nothing() {
 #[ignore = "needs a database"]
 async fn an_archived_project_yields_no_roles() {
     let (owner, roles) = connect().await;
-    let t = seed(&owner, Role::Operator, "archived", "active").await;
+    let t = seed(
+        &owner,
+        Grant::OnProject(Role::Operator),
+        "archived",
+        "active",
+    )
+    .await;
     let held = roles
         .held(t.organisation, SUBJECT, Some(PROJECT))
         .await
@@ -254,7 +307,13 @@ async fn an_archived_project_yields_no_roles() {
 #[ignore = "needs a database"]
 async fn a_command_with_no_permission_in_the_table_is_refused() {
     let (owner, roles) = connect().await;
-    let t = seed(&owner, Role::OrganisationOwner, "active", "active").await;
+    let t = seed(
+        &owner,
+        Grant::OnOrganisation(Role::OrganisationOwner),
+        "active",
+        "active",
+    )
+    .await;
 
     let caller = Caller::new(
         CallerKind::User,
@@ -300,7 +359,13 @@ async fn a_command_with_no_permission_in_the_table_is_refused() {
 #[ignore = "needs a database"]
 async fn no_path_ever_becomes_an_allow() {
     let (owner, roles) = connect().await;
-    let t = seed(&owner, Role::OrganisationOwner, "active", "active").await;
+    let t = seed(
+        &owner,
+        Grant::OnOrganisation(Role::OrganisationOwner),
+        "active",
+        "active",
+    )
+    .await;
     let caller = Caller::new(
         CallerKind::User,
         SUBJECT,
@@ -332,8 +397,8 @@ async fn no_path_ever_becomes_an_allow() {
 #[ignore = "needs a database"]
 async fn a_membership_cannot_cross_organisations() {
     let (owner, _roles) = connect().await;
-    let a = seed(&owner, Role::Viewer, "active", "active").await;
-    let b = seed(&owner, Role::Viewer, "active", "active").await;
+    let a = seed(&owner, Grant::OnProject(Role::Viewer), "active", "active").await;
+    let b = seed(&owner, Grant::OnProject(Role::Viewer), "active", "active").await;
 
     let mut tx = owner.platform_tx().await.expect("platform tx");
     let (team_in_b,): (Uuid,) = sqlx::query_as("SELECT id FROM teams WHERE organisation_id = $1")
@@ -381,8 +446,8 @@ async fn a_membership_cannot_cross_organisations() {
 #[ignore = "needs a database"]
 async fn the_application_role_cannot_turn_the_platform_switch_on() {
     let (owner, _roles) = connect().await;
-    let a = seed(&owner, Role::Viewer, "active", "active").await;
-    let _b = seed(&owner, Role::Viewer, "active", "active").await;
+    let a = seed(&owner, Grant::OnProject(Role::Viewer), "active", "active").await;
+    let _b = seed(&owner, Grant::OnProject(Role::Viewer), "active", "active").await;
 
     let app = Db::connect(&env("DELONIX_UI_APP_URL"), 2)
         .await
@@ -439,5 +504,154 @@ async fn the_application_role_cannot_turn_the_platform_switch_on() {
         count(owner.pool(), &[platform]).await >= 2,
         "the platform transaction no longer reaches across organisations — \
          the hatch of ADR-0004 D5 is closed, which is not the fix",
+    );
+}
+
+/// ADR-0024 D2, in the schema rather than in the application.
+///
+/// The escalation slice 1.1 shipped with was reachable from inside one tenant:
+/// a project administrator holds `access.grant`, writes an `organisation_owner`
+/// row on their own project, and the repository folded every project role into
+/// the organisation list — reaching billing, the identity binding and the price
+/// book. The domain half is asserted in `authz.rs`; this is the other half, and
+/// it is the one that holds even if the check of ADR-0005 D3 is wrong: the row
+/// cannot be written at all, by the application role or by the platform role.
+#[tokio::test]
+#[ignore = "needs a database"]
+async fn the_schema_refuses_an_organisation_owner_on_a_project() {
+    let (owner, _roles) = connect().await;
+    let t = seed(
+        &owner,
+        Grant::OnProject(Role::ProjectAdmin),
+        "active",
+        "active",
+    )
+    .await;
+
+    let mut tx = owner.platform_tx().await.expect("platform tx");
+    let (project,): (Uuid,) = sqlx::query_as("SELECT id FROM projects WHERE organisation_id = $1")
+        .bind(t.organisation)
+        .fetch_one(&mut *tx)
+        .await
+        .expect("the project");
+
+    let error = sqlx::query(
+        "INSERT INTO team_project_roles
+             (organisation_id, team_id, project_id, role, granted_ms, granted_by)
+         VALUES ($1, $2, $3, 'organisation_owner', 0, $4)",
+    )
+    .bind(t.organisation)
+    .bind(t.team)
+    .bind(project)
+    .bind(t.user)
+    .execute(&mut *tx)
+    .await
+    .expect_err("an organisation owner on a project must be refused");
+
+    let code = error
+        .as_database_error()
+        .and_then(|e| e.code())
+        .map(|c| c.to_string())
+        .unwrap_or_default();
+    assert_eq!(code, "23514", "expected check_violation, got {error}");
+    tx.rollback().await.expect("rollback");
+
+    // The four project roles still go in, so the CHECK was narrowed and not
+    // merely broken — a constraint that refuses everything would pass the
+    // assertion above and fail the product.
+    for role in Role::ALL.into_iter().filter(|r| r.grantable_on_project()) {
+        let mut tx = owner.platform_tx().await.expect("platform tx");
+        sqlx::query(
+            "INSERT INTO team_project_roles
+                 (organisation_id, team_id, project_id, role, granted_ms, granted_by)
+             VALUES ($1, $2, $3, $4, 0, $5)
+             ON CONFLICT DO NOTHING",
+        )
+        .bind(t.organisation)
+        .bind(t.team)
+        .bind(project)
+        .bind(role.as_str())
+        .bind(t.user)
+        .execute(&mut *tx)
+        .await
+        .unwrap_or_else(|e| panic!("{role} should still be grantable on a project: {e}"));
+        tx.rollback().await.expect("rollback");
+    }
+}
+
+/// ADR-0024 D2, the downward half, through the database this time: a grant on
+/// the organisation answers a question about a project inside it, and the two
+/// lists stay distinguishable all the way from SQL to the decision.
+#[tokio::test]
+#[ignore = "needs a database"]
+async fn an_organisation_grant_answers_for_a_project_in_it() {
+    let (owner, roles) = connect().await;
+    let t = seed(
+        &owner,
+        Grant::OnOrganisation(Role::Operator),
+        "active",
+        "active",
+    )
+    .await;
+
+    let held = roles
+        .held(t.organisation, SUBJECT, Some(PROJECT))
+        .await
+        .expect("held");
+    assert_eq!(held.on_organisation, vec![Role::Operator]);
+    assert_eq!(
+        held.on_project,
+        Vec::new(),
+        "nothing was granted on a project"
+    );
+
+    let path = format!("project/{PROJECT}");
+    assert_eq!(decide(Permission::EnvironmentOperate, &path, &held), Ok(()));
+    // Down, and no further: an operator of everything still does not bill.
+    assert_eq!(
+        decide(Permission::BillingManage, "organisation", &held),
+        Err(Refusal::NotCarried),
+    );
+}
+
+/// And the organisation grants are tenant-scoped like everything else: the same
+/// subject, the same team slug, two organisations, two different answers.
+#[tokio::test]
+#[ignore = "needs a database"]
+async fn an_organisation_grant_does_not_cross_organisations() {
+    let (owner, roles) = connect().await;
+    let a = seed(
+        &owner,
+        Grant::OnOrganisation(Role::OrganisationOwner),
+        "active",
+        "active",
+    )
+    .await;
+    let b = seed(
+        &owner,
+        Grant::OnOrganisation(Role::Viewer),
+        "active",
+        "active",
+    )
+    .await;
+
+    let in_a = roles
+        .held(a.organisation, SUBJECT, None)
+        .await
+        .expect("held in A");
+    let in_b = roles
+        .held(b.organisation, SUBJECT, None)
+        .await
+        .expect("held in B");
+
+    assert_eq!(in_a.on_organisation, vec![Role::OrganisationOwner]);
+    assert_eq!(in_b.on_organisation, vec![Role::Viewer]);
+    assert_eq!(
+        decide(Permission::BillingManage, "organisation", &in_a),
+        Ok(())
+    );
+    assert_eq!(
+        decide(Permission::BillingManage, "organisation", &in_b),
+        Err(Refusal::NotCarried),
     );
 }
