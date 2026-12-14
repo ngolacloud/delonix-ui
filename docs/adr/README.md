@@ -33,7 +33,7 @@ Inherited from the engine, with one inversion and two additions (see
 | [0002](0002-the-backend-is-one-seiva-application.md) | The backend is one Seiva application — six contexts, the command bus as the only writer | **Accepted** (2026-12-13) — **D1 superseded by [0020](0020-the-module-layout-follows-seivas-five-layers.md)**, **D2 refined by [0021](0021-where-each-behavior-sits-relative-to-the-transaction.md)**; D3–D5 stand |
 | [0003](0003-an-environment-is-the-unit-of-reach.md) | An environment is the unit of reach — one agent, three transports, a measured capability set | **Accepted** (2026-12-13) |
 | [0004](0004-identity-comes-from-the-directory.md) | Identity comes from the directory — no password we can avoid, and every session is short | **Accepted** (2026-12-13) |
-| [0005](0005-authorization-is-one-check-with-the-database-underneath.md) | Authorization is one check in the application and row-level security underneath | **Accepted** (2026-12-13) |
+| [0005](0005-authorization-is-one-check-with-the-database-underneath.md) | Authorization is one check in the application and row-level security underneath | **Accepted** (2026-12-13) — **D1 and D5 refined by [0024](0024-a-grant-flows-down-the-hierarchy-never-up.md)**: organisation grants live on the organisation and a grant flows downward; D2–D4, D6 and D7 stand |
 | [0006](0006-desired-state-lives-in-git.md) | Desired state lives in Git — the console is an editor and a window, never a second source of truth | **Accepted** (2026-12-13) |
 | [0007](0007-the-web-terminal-has-no-operating-system-shell.md) | The web terminal has no operating-system shell — a typed front end to the node contract | **Accepted** (2026-12-13) |
 | [0008](0008-one-live-spine.md) | One live spine — every moving thing is a resumable stream, and the console never polls | **Accepted** (2026-12-13) |
@@ -52,6 +52,7 @@ Inherited from the engine, with one inversion and two additions (see
 | [0021](0021-where-each-behavior-sits-relative-to-the-transaction.md) | Where each behavior sits relative to the transaction — audit outside, effect inside, a command that describes itself | **Accepted** (2026-12-13) — refines 0002 D2 |
 | [0022](0022-the-look-is-delonix-360s-system-with-the-engines-colour.md) | The look is Delonix 360's design system, the colour is the engine's — tokens generated, contrast computed | **Accepted** (2026-12-13) — amends 0009 D1 and D5 |
 | [0023](0023-the-information-architecture-is-the-prototypes.md) | The information architecture is the prototype's — six groups and twenty-one screens, because the seventh group is documentation | **Accepted** (2026-12-13) — supersedes 0009 D3 |
+| [0024](0024-a-grant-flows-down-the-hierarchy-never-up.md) | A grant flows down the hierarchy, never up — and the organisation's grants live on the organisation | **Accepted** (2026-12-14) — refines 0005 D1 and D5 |
 
 ## Dependencies on decisions in other repositories
 
@@ -64,17 +65,26 @@ Inherited from the engine, with one inversion and two additions (see
 | node client-cert renewal authenticated by the current cert | delonix ADR-0108 | accepted — reused as-is by ADR-0003 D3 |
 | namespace ceilings in the single `policy.json`, tighten-only | delonix ADR-0119 D3 | decided 2026-12-05 |
 
-## Open questions for the owner, found while building
+## Questions returned to the owner, and answered
 
 A decision an ADR did not make, and that building a slice forced, is written here rather than
-settled quietly in code. Each one names where the code currently stands, so the answer is a
-change to one place and not an archaeology exercise.
+settled quietly in code. All three questions slice 1.1 returned were answered on 2026-12-14 by
+[ADR-0024](0024-a-grant-flows-down-the-hierarchy-never-up.md); the table is kept so that the
+record shows what was asked, not only what was decided.
 
-| # | the question | where it stands now | found in |
+| # | the question | the answer | where |
 |---|---|---|---|
-| Q1 | **Do roles nest?** ADR-0005 D5 lists what each role *can*, and never says whether an operator also has a developer's deploy or an owner an operator's powers. | They do **not** nest, with two exceptions written into the table: every role reads (a literal table leaves an owner unable to see their own fleet), and the operator manages workloads (because "everything in an environment … restarts" cannot mean anything else). Someone who needs two sets holds two roles. | slice 1.1 |
-| Q2 | **Where does an organisation-level grant live?** D1 says grants live on projects. D5 gives the organisation owner powers that are about no project at all: billing, the identity binding, the price book. The model has no organisation-level grant to hold them. | An organisation-scoped permission is satisfied by holding the role **anywhere in the organisation** — so a team made owner of one project can reach billing. It never crosses an organisation, but it is wider than D5 reads. The alternative is a grant table at the organisation level, which is a schema change and an ADR amendment. | slice 1.1 |
-| Q3 | **Does the console adopt `appShell`?** Two of the three reasons it builds its own shell closed upstream (dxjs #20 and #22). The third is the shape: `appShell` puts the brand in the sidebar, ADR-0022 D5 puts it in a 48 px header across the full width. | The console keeps `web/src/shell.ts`. Closing this means a layout variant of `appShell` in dxjs — a design decision about that kit, not a defect in it. | slice 0.6 |
+| Q1 | **Do roles nest?** ADR-0005 D5 lists what each role *can*, and never says whether an operator also has a developer's deploy or an owner an operator's powers. | **The technical ladder nests; the administrative roles are orthogonal.** `viewer ⊂ developer ⊂ operator`, measured; `project_admin` and `organisation_owner` meet everything else only at `read`. Somebody who needs two sets holds two roles, and that answer is named: `Role::PROJECT_FULL_CONTROL`, proved to cover every project power and to be minimal. | 0024 D1 |
+| Q2 | **Where does an organisation-level grant live?** D1 says grants live on projects. D5 gives the organisation owner powers that are about no project at all. The model had no organisation-level grant to hold them. | **On the organisation, in `team_organisation_roles`, and a grant flows downward only.** The question was also a defect: the old reading let a role granted on one project answer an organisation question, which a project administrator could reach. `team_project_roles` no longer accepts `organisation_owner`, so the schema refuses the row even if the application check is wrong. | 0024 D2 |
+| Q3 | **Does the console adopt `appShell`?** Two of the three reasons it builds its own shell closed upstream (dxjs #20 and #22). The third is the shape: `appShell` puts the brand in the sidebar, ADR-0022 D5 puts it in a 48 px header across the full width. | **Yes, once the kit has a full-width header variant**, which is tracked in dxjs. Measured: the variant returns 99 lines of CSS and about 49 of `web/src/shell.ts`, and does not close the command bar or the details panel. | 0024 D4 |
+
+### And one the answers raised
+
+ADR-0005 D5 gave nobody a grant at the organisation level, so after the bootstrap there was no
+way to appoint a project administrator and an owner could not delegate. That is closed by the
+seventeenth permission, `access.grant.organisation`, carried only by the organisation owner
+(0024 D3) — with the first owner written by the platform identity in the same transaction that
+creates the organisation.
 
 ## Corrections made while building
 
@@ -102,3 +112,25 @@ and CI puts the old definition back and requires the test to fail.
 
 **An existing database must have `deploy/sql/bootstrap.sql` re-run (as a superuser) before this
 migration.** It fails with that sentence rather than with a missing-role error.
+
+**A grant on one project could answer for the organisation** (found in slice 1.1 as the open
+question Q2, fixed in slice 1.1b). With no organisation-level grant in the model, "holding the
+role anywhere in the organisation" was the only consistent reading, and `team_project_roles`
+accepted `organisation_owner`. Together that is a privilege escalation inside a single tenant:
+`access.grant` on one project is enough to write an owner row on that project and reach
+billing, the identity binding and the price book. Measured in the domain crate, which needs no
+database:
+
+```
+decide(billing.manage, "organisation", held{ organisation_wide: [organisation_owner] }) -> Ok
+```
+
+It never crossed an organisation, and the cross-tenant suite was right about that the whole
+time — which is the point of the suite, and also its limit: it asks whether A can see B, and
+this was A reaching above itself. Closed by [ADR-0024](0024-a-grant-flows-down-the-hierarchy-never-up.md)
+D2 in two independent places — the model stopped reading project grants upward, and the schema
+stopped accepting the row. CI widens the `CHECK` back and requires the suite to fail.
+
+**An existing database that already holds such a grant fails the migration**, loudly, because
+a narrowed `CHECK` is validated against the rows already there. Move the grant to
+`team_organisation_roles` first.

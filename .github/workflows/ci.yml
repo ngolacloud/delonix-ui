@@ -179,6 +179,40 @@ jobs:
           echo "removing FORCE is caught"
           $OWNER -c "ALTER TABLE team_project_roles FORCE ROW LEVEL SECURITY"
 
+          # The same two, on the organisation grants of ADR-0024 D2. A table
+          # added later is exactly where a negative control gets forgotten, and
+          # this one holds the grant that reaches billing.
+          $OWNER -c "CREATE POLICY leak ON team_organisation_roles USING (true)"
+          if cargo test -p delonix-ui-iam-infrastructure -- --ignored >/dev/null 2>&1; then
+            echo "team_organisation_roles was opened and the test stayed green"
+            exit 1
+          fi
+          echo "a permissive policy on the organisation grants is caught"
+          $OWNER -c "DROP POLICY leak ON team_organisation_roles"
+
+          $OWNER -c "ALTER TABLE team_organisation_roles NO FORCE ROW LEVEL SECURITY"
+          if cargo test -p delonix-ui-iam-infrastructure -- --ignored >/dev/null 2>&1; then
+            echo "FORCE was removed from the organisation grants and the test stayed green"
+            exit 1
+          fi
+          echo "removing FORCE from the organisation grants is caught"
+          $OWNER -c "ALTER TABLE team_organisation_roles FORCE ROW LEVEL SECURITY"
+
+          # And the narrowed CHECK itself: widen it back and the schema half of
+          # ADR-0024 D2 is gone, which `the_schema_refuses_an_organisation_owner_
+          # on_a_project` must notice.
+          $OWNER -c "ALTER TABLE team_project_roles DROP CONSTRAINT team_project_roles_role_check"
+          $OWNER -c "ALTER TABLE team_project_roles ADD CONSTRAINT team_project_roles_role_check
+                     CHECK (role IN ('viewer','developer','operator','project_admin','organisation_owner'))"
+          if cargo test -p delonix-ui-iam-infrastructure -- --ignored >/dev/null 2>&1; then
+            echo "the organisation owner became grantable on a project and the test stayed green"
+            exit 1
+          fi
+          echo "widening the role CHECK back is caught"
+          $OWNER -c "ALTER TABLE team_project_roles DROP CONSTRAINT team_project_roles_role_check"
+          $OWNER -c "ALTER TABLE team_project_roles ADD CONSTRAINT team_project_roles_role_check
+                     CHECK (role IN ('viewer','developer','operator','project_admin'))"
+
           # And the third: the platform escape hatch back to a bare session
           # setting, which is how slice 0.2 left it and what the application
           # role could flip for itself.

@@ -23,8 +23,15 @@ impl PostgresRoles {
         Self { db }
     }
 
-    /// What this caller holds: their roles on `project`, and their roles
-    /// anywhere in the organisation.
+    /// What this caller holds: their roles on `project`, and their roles on the
+    /// organisation itself.
+    ///
+    /// Two tables, two questions, and they are deliberately not folded into one
+    /// another. Slice 1.1 filled the organisation list from the project grants,
+    /// which let a role granted on one project answer an organisation-level
+    /// question — the escalation ADR-0024 D2 closed. The downward direction is
+    /// not this function's business either: `decide` applies it, so this reads
+    /// what was granted and nothing about what it implies.
     ///
     /// The query **does not mention the organisation**. That is not an
     /// oversight, it is the design of ADR-0005 D4: the tenant comes from the
@@ -40,15 +47,17 @@ impl PostgresRoles {
     ) -> Result<Held, DbError> {
         let mut tx = self.db.tenant_tx(organisation).await?;
 
-        // One round trip: every role this caller holds on every project, with
-        // the project's slug, and the partition happens in Rust.
+        // One round trip for both levels. The project grants carry the
+        // project's slug; the organisation grants carry no slug at all, and the
+        // `NULL` is what tells the two apart below — a literal marker column
+        // would be a third thing to keep in step.
         //
         // The joins carry `organisation_id` through on purpose. It is already
         // true of every row the policies let us see, so it changes no result —
         // what it does is make the join keys the same composite keys the
         // foreign keys use, so a future row that somehow mixed organisations
         // could not be joined into a grant.
-        let rows: Vec<(String, String)> = sqlx::query_as(
+        let rows: Vec<(String, Option<String>)> = sqlx::query_as(
             r#"
             SELECT r.role, p.slug
               FROM team_project_roles r
@@ -64,6 +73,17 @@ impl PostgresRoles {
              WHERE u.subject = $1
                AND u.status = 'active'
                AND p.status = 'active'
+             UNION ALL
+            SELECT r.role, NULL
+              FROM team_organisation_roles r
+              JOIN team_members m
+                ON m.team_id = r.team_id
+               AND m.organisation_id = r.organisation_id
+              JOIN users u
+                ON u.id = m.user_id
+               AND u.organisation_id = m.organisation_id
+             WHERE u.subject = $1
+               AND u.status = 'active'
             "#,
         )
         .bind(subject)
@@ -82,11 +102,22 @@ impl PostgresRoles {
             let Some(role) = Role::parse(&role) else {
                 continue;
             };
-            if !held.organisation_wide.contains(&role) {
-                held.organisation_wide.push(role);
-            }
-            if project == Some(slug.as_str()) && !held.on_project.contains(&role) {
-                held.on_project.push(role);
+            match slug {
+                // Granted on the organisation.
+                None => {
+                    if !held.on_organisation.contains(&role) {
+                        held.on_organisation.push(role);
+                    }
+                }
+                // Granted on a project — and only the one the caller named.
+                // A grant on some other project of the same organisation is
+                // read here and then deliberately dropped: it is not what was
+                // asked about, and keeping it was the bug.
+                Some(slug) => {
+                    if project == Some(slug.as_str()) && !held.on_project.contains(&role) {
+                        held.on_project.push(role);
+                    }
+                }
             }
         }
         Ok(held)
